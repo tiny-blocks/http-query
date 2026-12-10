@@ -11,9 +11,6 @@ use TinyBlocks\HttpQuery\Exceptions\FilterColumnNotMapped;
  */
 final readonly class FilterColumns
 {
-    /**
-     * @param array<string, FilterColumn> $columns The column each field maps to.
-     */
     private function __construct(private array $columns)
     {
     }

@@ -6,7 +6,6 @@ namespace TinyBlocks\HttpQuery\Internal\Cursor;
 
 use TinyBlocks\HttpQuery\Cursor\Token;
 use TinyBlocks\HttpQuery\Exceptions\CursorIsInvalid;
-use TinyBlocks\HttpQuery\Order;
 use TinyBlocks\HttpQuery\Sort;
 use TinyBlocks\HttpQuery\ValueKind;
 
@@ -33,7 +32,7 @@ final readonly class CursorKeys
 
     public function permit(Sort $sort, Token $cursor): Token
     {
-        $fields = array_map(static fn(Order $order): string => $order->field(), $sort->orders());
+        $fields = $sort->fields();
         $keys = $cursor->keyedBy(fields: $fields);
 
         foreach ($fields as $field) {

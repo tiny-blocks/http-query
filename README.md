@@ -52,6 +52,7 @@ parameters, validate them against the schema, and expose the same `comparisons()
 and, optionally, the permitted values and the `ValueKind` every value must match. `sortable` declares the fields the
 client may sort by. `cursorKey` declares the `ValueKind` every cursor value of a field must match (see
 [Cursor pagination](#cursor-pagination)). `defaultSort` declares the sort applied when the client sends none.
+`tieBreaker` declares the unique field that completes every effective sort (see [Sorting](#sorting)).
 `maxPerPage` and `defaultPerPage` bound the page size. The query parameter names follow JSON:API and are fixed:
 `filter`, `sort`, and the `page` family.
 
@@ -118,7 +119,8 @@ foreach ($criteria->comparisons() as $comparison) {
 
 The supported operators map to their RSQL tokens through the `Operator` enum (`==`, `!=`, `=lt=`, `=gt=`, `=le=`,
 `=ge=`, `=in=`, `=out=`, `=sw=`). The logical connectives map through the `LogicalOperator` enum, where `;` (AND)
-binds tighter than `,` (OR), and parentheses group. By default, the filter must be a single comparison or an AND group
+binds tighter than `,` (OR), and parentheses group. `LogicalOperator::sqlKeyword` returns the SQL keyword joining a
+group's children (`AND` or `OR`). By default, the filter must be a single comparison or an AND group
 of comparisons, and any other shape raises `FilterShapeNotSupported`. A schema that calls `allowDisjunction`
 accepts OR groups and nested groups, validates every leaf the same way, and the consumer then reads the full tree from
 `Criteria::filter()` to render it. A malformed expression raises `FilterExpressionIsInvalid`, and anything outside the
@@ -206,8 +208,49 @@ use TinyBlocks\HttpQuery\Offset\Criteria;
 foreach ($criteria->sort()->orders() as $order) {
     $order->field();                               # 'created_at' then 'id'.
     $order->direction() === Direction::DESCENDING; # true then false.
+    $order->direction()->sqlKeyword();             # 'DESC' then 'ASC'.
+    $order->direction()->seekOperator();           # '<' then '>'.
 }
 ```
+
+`Direction::sqlKeyword` returns the SQL keyword ordering a column (`ASC` or `DESC`), and `Direction::seekOperator`
+returns the strict comparison that seeks past a cursor (`>` or `<`). A consumer rendering its own SQL reads both from
+the enum instead of mapping the direction itself.
+
+A keyset page is deterministic only when the sort is a total order, so its last key must be a unique field. `tieBreaker`
+declares that field once on the schema, and the effective sort is then completed by it:
+
+| Effective sort before completion       | Effective sort after `tieBreaker(field: 'id')` |
+|----------------------------------------|------------------------------------------------|
+| `-created_at` (client or default sort) | `-created_at,-id`, in the last order direction |
+| `-created_at,name`                     | `-created_at,name,id`                          |
+| `id,-name` (already orders by `id`)    | `id,-name`, unchanged                          |
+| empty (no client and no default sort)  | `id`, ascending                                |
+
+The client may order by the tie-breaker field without it being declared `sortable`. Every other field still needs
+`sortable`. Only the effective sort, and therefore the cursor keys, gains the field: the `sort` echoed in the navigation
+links stays exactly as the client sent it. With a tie-breaker declared, the effective sort is never empty, so
+`Cursor\Criteria::keyset` never raises `SortIsRequired`.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\HttpQuery\Schema;
+use TinyBlocks\HttpQuery\ValueKind;
+
+$schema = Schema::create()
+    ->sortable(fields: ['created_at', 'name'])
+    ->cursorKey(field: 'id', valueKind: ValueKind::UUID)
+    ->tieBreaker(field: 'id');
+
+# sort=-created_at  ->  the effective Sort -created_at,-id, the links still carry sort=-created_at.
+```
+
+The field follows the sort expression grammar of a single ascending field, so an empty field, a field starting with a
+minus, or a field carrying reserved characters raises `SortExpressionIsInvalid` when it is declared. A `cursorKey`
+declared for the tie-breaker field still checks every incoming cursor value of it.
 
 ### Offset pagination
 
@@ -271,9 +314,9 @@ $slice->hasNext(); # Inferred from the extra fetched element.
 
 Cursor pages are forward-only. `Cursor\Criteria::keyset` pairs the effective sort with the cursor view, exposing the
 seek inputs the consumer needs before fetching: the page size, the orders, and the incoming cursor key values keyed by
-sort field. A keyset needs a deterministic order, so the schema must declare a `defaultSort` or the client must sort,
-otherwise `keyset` raises `SortIsRequired`. A `Token` is an opaque, URI-safe value wrapping the last-seen ordering key
-values, encoded as URL-safe base64.
+sort field. A keyset needs a deterministic order, so the schema must declare a `defaultSort` or a `tieBreaker`, or the
+client must sort, otherwise `keyset` raises `SortIsRequired`. A `Token` is an opaque, URI-safe value wrapping the
+last-seen ordering key values, encoded as URL-safe base64.
 
 ```php
 <?php
@@ -390,8 +433,11 @@ $predicate = Every::of(
 $sort = SortClause::from(orders: $keyset->orders(), columns: $columns);
 $limit = $keyset->limit()->plusOne();
 
-$where = $predicate->isEmpty() ? '' : sprintf(' WHERE %s', $predicate->sql());
-$sql = sprintf('%s%s ORDER BY %s LIMIT %d', $base, $where, $sort->sql(), $limit->toInteger());
+$whereTemplate = ' WHERE %s';
+$queryTemplate = '%s%s ORDER BY %s LIMIT %d';
+
+$where = $predicate->isEmpty() ? '' : sprintf($whereTemplate, $predicate->sql());
+$sql = sprintf($queryTemplate, $base, $where, $sort->sql(), $limit->toInteger());
 # Bind $predicate->parameters() and run $sql against your store.
 ```
 
@@ -427,12 +473,18 @@ final readonly class CaseInsensitiveContains implements OperatorRenderer
 {
     public function render(FilterColumn $column, int $offset, Comparison $comparison): Fragment
     {
-        $name = sprintf('filter_%d', $offset);
-        $bind = sprintf($column->binding(), sprintf(':%s', $name));
+        $nameTemplate = 'filter_%d';
+        $bindingTemplate = $column->binding();
+        $containsTemplate = '%%%s%%';
+        $predicateTemplate = 'LOWER(%s) LIKE LOWER(%s)';
+        $placeholderTemplate = ':%s';
+
+        $name = sprintf($nameTemplate, $offset);
+        $bind = sprintf($bindingTemplate, sprintf($placeholderTemplate, $name));
 
         return Fragment::of(
-            sql: sprintf('LOWER(%s) LIKE LOWER(%s)', $column->column(), $bind),
-            parameters: [$name => sprintf('%%%s%%', $comparison->firstValue())]
+            sql: sprintf($predicateTemplate, $column->column(), $bind),
+            parameters: [$name => sprintf($containsTemplate, $comparison->firstValue())]
         );
     }
 
@@ -442,6 +494,7 @@ final readonly class CaseInsensitiveContains implements OperatorRenderer
     }
 }
 
+# The renderers are variadic, so the call stays positional:
 # Filters::from($columns, $comparisons, new CaseInsensitiveContains());
 ```
 

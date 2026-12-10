@@ -103,9 +103,7 @@ final readonly class Keyset
      */
     public function cursor(): array
     {
-        $fields = array_map(static fn(Order $order): string => $order->field(), $this->sort->orders());
-
-        return $this->pagination->cursor()->keyedBy(fields: $fields);
+        return $this->pagination->cursor()->keyedBy(fields: $this->sort->fields());
     }
 
     /**

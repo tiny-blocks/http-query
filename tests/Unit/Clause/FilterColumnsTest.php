@@ -13,21 +13,27 @@ final class FilterColumnsTest extends TestCase
 {
     public function testWithThenMapsTheGivenColumn(): void
     {
-        /** @Given a mapping extended with an explicit column */
-        $columns = FilterColumns::create()->with(field: 'status', column: FilterColumn::plain(column: 'pay.status'));
+        /** @Given an empty mapping */
+        $columns = FilterColumns::create();
+
+        /** @When extending it with an explicit column */
+        $extended = $columns->with(field: 'status', column: FilterColumn::plain(column: 'pay.status'));
 
         /** @Then the field resolves to that column */
-        self::assertSame('pay.status', $columns->for(field: 'status')->column());
+        self::assertSame('pay.status', $extended->for(field: 'status')->column());
     }
 
     public function testPlainThenMapsToThePlainColumn(): void
     {
-        /** @Given a mapping carrying a plain field */
-        $columns = FilterColumns::create()->plain(field: 'status', column: 'pay.status');
+        /** @Given an empty mapping */
+        $columns = FilterColumns::create();
+
+        /** @When mapping a plain field */
+        $mapped = $columns->plain(field: 'status', column: 'pay.status');
 
         /** @Then the field resolves to the column with a passthrough binding */
-        self::assertSame('pay.status', $columns->for(field: 'status')->column());
-        self::assertSame('%s', $columns->for(field: 'status')->binding());
+        self::assertSame('pay.status', $mapped->for(field: 'status')->column());
+        self::assertSame('%s', $mapped->for(field: 'status')->binding());
     }
 
     public function testForWhenFieldIsAbsentThenThrows(): void
@@ -48,8 +54,11 @@ final class FilterColumnsTest extends TestCase
         /** @Given a mapping carrying a field */
         $columns = FilterColumns::create()->plain(field: 'status', column: 'pay.status');
 
+        /** @When asking whether the field is mapped */
+        $isMapped = $columns->has(field: 'status');
+
         /** @Then the field is reported present */
-        self::assertTrue($columns->has(field: 'status'));
+        self::assertTrue($isMapped);
     }
 
     public function testHasWhenFieldIsAbsentThenReturnsFalse(): void
@@ -57,31 +66,36 @@ final class FilterColumnsTest extends TestCase
         /** @Given an empty mapping */
         $columns = FilterColumns::create();
 
+        /** @When asking whether the field is mapped */
+        $isMapped = $columns->has(field: 'status');
+
         /** @Then the field is reported absent */
-        self::assertFalse($columns->has(field: 'status'));
+        self::assertFalse($isMapped);
     }
 
     public function testWrappedThenMapsWrappingThePlaceholder(): void
     {
-        /** @Given a mapping carrying a wrapped field */
-        $columns = FilterColumns::create()->wrapped(
-            field: 'id',
-            column: 'pay.id',
-            binding: 'UUID_TO_BIN(%s)'
-        );
+        /** @Given an empty mapping */
+        $columns = FilterColumns::create();
+
+        /** @When mapping a field wrapped by a binding */
+        $mapped = $columns->wrapped(field: 'id', column: 'pay.id', binding: 'UUID_TO_BIN(%s)');
 
         /** @Then the field resolves to the column with the wrapping binding */
-        self::assertSame('pay.id', $columns->for(field: 'id')->column());
-        self::assertSame('UUID_TO_BIN(%s)', $columns->for(field: 'id')->binding());
+        self::assertSame('pay.id', $mapped->for(field: 'id')->column());
+        self::assertSame('UUID_TO_BIN(%s)', $mapped->for(field: 'id')->binding());
     }
 
     public function testBooleanThenNormalizesTheValueToAnInteger(): void
     {
-        /** @Given a mapping carrying a boolean field */
-        $columns = FilterColumns::create()->boolean(field: 'is_active', column: 'pme.is_active');
+        /** @Given an empty mapping */
+        $columns = FilterColumns::create();
+
+        /** @When mapping a boolean field */
+        $mapped = $columns->boolean(field: 'is_active', column: 'pme.is_active');
 
         /** @Then the field resolves to the column and normalizes true to one */
-        self::assertSame('pme.is_active', $columns->for(field: 'is_active')->column());
-        self::assertSame(1, $columns->for(field: 'is_active')->normalize('true'));
+        self::assertSame('pme.is_active', $mapped->for(field: 'is_active')->column());
+        self::assertSame(1, $mapped->for(field: 'is_active')->normalize(value: 'true'));
     }
 }

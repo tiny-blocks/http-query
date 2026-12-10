@@ -17,6 +17,19 @@ enum LogicalOperator: string
     case AND = ';';
 
     /**
+     * Returns the SQL keyword joining the children of a group under this connective.
+     *
+     * @return string AND for the AND connective, OR for the OR connective.
+     */
+    public function sqlKeyword(): string
+    {
+        return match ($this) {
+            LogicalOperator::OR  => 'OR',
+            LogicalOperator::AND => 'AND'
+        };
+    }
+
+    /**
      * Tells whether this connective binds tighter than the given one.
      *
      * @param LogicalOperator $other The connective to compare against.

@@ -12,9 +12,7 @@ use Closure;
 final readonly class FilterColumn
 {
     /**
-     * @param string $column The column the field maps to.
-     * @param string $binding The template wrapping the placeholder bound to the column.
-     * @param Closure(string): (string|int) $normalizer The transformation applied to each raw value.
+     * @param Closure(string): (string|int) $normalizer
      */
     private function __construct(private string $column, private string $binding, private Closure $normalizer)
     {

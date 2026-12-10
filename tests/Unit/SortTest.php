@@ -76,6 +76,18 @@ final class SortTest extends TestCase
         Sort::fromExpression(expression: $expression);
     }
 
+    public function testFieldsWhenOrdersCarryDirectionsThenListsTheFieldsInRequestOrder(): void
+    {
+        /** @Given a sort parsed from a descending field followed by an ascending field */
+        $sort = Sort::fromExpression(expression: '-created_at,id');
+
+        /** @When reading its fields */
+        $fields = $sort->fields();
+
+        /** @Then each field is listed without its direction marker, in the request order */
+        self::assertSame(['created_at', 'id'], $fields);
+    }
+
     public function testToExpressionWhenDescendingAndAscendingFieldsThenRendersTheSortExpression(): void
     {
         /** @Given a sort parsed from a descending field followed by an ascending field */

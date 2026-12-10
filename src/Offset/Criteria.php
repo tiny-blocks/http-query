@@ -122,7 +122,7 @@ final readonly class Criteria
     /**
      * Returns the effective sort.
      *
-     * @return Sort The client sort when present, otherwise the schema default sort.
+     * @return Sort The client sort when present, otherwise the schema default sort, completed by the tie-breaker.
      */
     public function sort(): Sort
     {

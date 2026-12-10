@@ -29,6 +29,31 @@ parameters:
         # The filter marker is sealed by Comparison and Group, so the renderer match is exhaustive.
         - identifier: match.unhandled
           path: src/Internal/Rsql/Renderer.php
+        - identifier: match.unhandled
+          path: src/Internal/FilterRenderer.php
+        # The combined clauses are a list of SqlClause carried on a value-object constructor.
+        - identifier: missingType.iterableValue
+          path: src/Clause/Every.php
+        - identifier: argument.type
+          path: src/Clause/Every.php
+        # The column mapping is a map of field to FilterColumn carried on a value-object constructor.
+        - identifier: missingType.iterableValue
+          path: src/Clause/FilterColumns.php
+        - identifier: return.type
+          path: src/Clause/FilterColumns.php
+        # The bound parameters are a map of placeholder to value carried on a value-object constructor.
+        - identifier: missingType.iterableValue
+          path: src/Clause/Filters.php
+        - identifier: return.type
+          path: src/Clause/Filters.php
+        - identifier: missingType.iterableValue
+          path: src/Clause/Fragment.php
+        - identifier: return.type
+          path: src/Clause/Fragment.php
+        - identifier: missingType.iterableValue
+          path: src/Clause/SeekClause.php
+        - identifier: return.type
+          path: src/Clause/SeekClause.php
         # The parsed and validated specifications are lists carried by the internal query.
         - identifier: missingType.iterableValue
           path: src/Internal/Query.php
@@ -52,9 +77,10 @@ parameters:
           path: src/Internal/PreservedPairs.php
         - identifier: argument.type
           path: src/Internal/PreservedPairs.php
-        # reduce() folds the links into the associative body; phpstan widens the carry to array<mixed>.
+        # reduce() folds the links into the associative body; phpstan before 2.4 widens the carry to array<mixed>.
         - identifier: return.type
           path: src/Links.php
+          reportUnmatched: false
         # The page metadata is an associative array of scalars passed through to the response body.
         - identifier: missingType.iterableValue
           path: src/Internal/Rendering.php
@@ -76,4 +102,7 @@ parameters:
         # Test fixtures and data providers carry raw arrays at the test boundary.
         - identifier: missingType.iterableValue
           path: tests
+        # The constant clause fixture returns the raw parameters it was built with.
+        - identifier: return.type
+          path: tests/Models/ConstantSqlClause.php
     reportUnmatchedIgnoredErrors: true

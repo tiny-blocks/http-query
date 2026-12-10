@@ -35,6 +35,9 @@ final class EndToEndTest extends TestCase
         /** @And the base URI the navigation links render against */
         $base = '/v1/orders?filter=status==paid;total=ge=100&sort=-created_at,id';
 
+        /** @And the navigation link template rendered per page number */
+        $template = '%s&page[number]=%d&page[size]=20';
+
         /** @And the third page of a 480-element result built from the criteria */
         $page = $criteria->page(items: ['a', 'b'], total: 480);
 
@@ -53,11 +56,11 @@ final class EndToEndTest extends TestCase
                 'has_previous' => true
             ],
             'links' => [
-                'self'  => sprintf('%s&page[number]=3&page[size]=20', $base),
-                'first' => sprintf('%s&page[number]=1&page[size]=20', $base),
-                'prev'  => sprintf('%s&page[number]=2&page[size]=20', $base),
-                'next'  => sprintf('%s&page[number]=4&page[size]=20', $base),
-                'last'  => sprintf('%s&page[number]=24&page[size]=20', $base)
+                'self'  => sprintf($template, $base, 3),
+                'first' => sprintf($template, $base, 1),
+                'prev'  => sprintf($template, $base, 2),
+                'next'  => sprintf($template, $base, 4),
+                'last'  => sprintf($template, $base, 24)
             ]
         ], json_decode($response->getBody()->getContents(), true));
     }
@@ -81,6 +84,9 @@ final class EndToEndTest extends TestCase
         /** @And the base URI the keyset links render against */
         $base = '/v1/orders?sort=id';
 
+        /** @And the keyset link template rendered per cursor */
+        $template = '%s&page[cursor]=%s&page[size]=2';
+
         /** @When rendering the cursor page as a JSON:API response over the orders base URI */
         $response = $page->toResponse(baseUri: '/v1/orders');
 
@@ -92,8 +98,8 @@ final class EndToEndTest extends TestCase
                 'has_next' => true
             ],
             'links' => [
-                'self' => sprintf('%s&page[cursor]=%s&page[size]=2', $base, $token),
-                'next' => sprintf('%s&page[cursor]=%s&page[size]=2', $base, Token::fromKeys(keys: [20])->toString())
+                'self' => sprintf($template, $base, $token),
+                'next' => sprintf($template, $base, Token::fromKeys(keys: [20])->toString())
             ]
         ], json_decode($response->getBody()->getContents(), true));
     }
@@ -161,6 +167,85 @@ final class EndToEndTest extends TestCase
                 'first' => '/v1/overrides?page[number]=1&page[size]=1',
                 'next'  => '/v1/overrides?page[number]=2&page[size]=1',
                 'last'  => '/v1/overrides?page[number]=2&page[size]=1'
+            ]
+        ], json_decode($response->getBody()->getContents(), true));
+    }
+
+    public function testPipelineWhenTieBreakerCompletesCursorSortThenLinksEchoTheSubmittedSort(): void
+    {
+        /** @Given the query contract of the orders endpoint, completed by the identifier */
+        $schema = Schema::create()->sortable(fields: ['created_at'])->tieBreaker(field: 'id');
+
+        /** @And query parameters carrying a sort lacking the identifier and a page size of one */
+        $query = Query::from(parameters: ['sort' => '-created_at', 'page' => ['size' => '1']]);
+
+        /** @And the base URI carrying the sort exactly as submitted */
+        $base = '/v1/orders?sort=-created_at';
+
+        /** @And the self link template */
+        $selfTemplate = '%s&page[size]=1';
+
+        /** @And the next link template rendered per cursor */
+        $nextTemplate = '%s&page[cursor]=%s&page[size]=1';
+
+        /** @When rendering the cursor page built through the keyset view as a JSON:API response */
+        $response = CursorCriteria::fromQuery(schema: $schema, request: $query)
+            ->keyset()
+            ->page(items: [
+                ['created_at' => '2026-01-15T10:30:00Z', 'id' => 2],
+                ['created_at' => '2026-01-15T10:30:00Z', 'id' => 1]
+            ])
+            ->toResponse(baseUri: '/v1/orders');
+
+        /** @Then the links echo the submitted sort while the next cursor is keyed by the completed sort */
+        self::assertSame([
+            'data'  => [['created_at' => '2026-01-15T10:30:00Z', 'id' => 2]],
+            'meta'  => [
+                'per_page' => 1,
+                'has_next' => true
+            ],
+            'links' => [
+                'self' => sprintf($selfTemplate, $base),
+                'next' => sprintf($nextTemplate, $base, Token::fromKeys(keys: ['2026-01-15T10:30:00Z', 2])->toString())
+            ]
+        ], json_decode($response->getBody()->getContents(), true));
+    }
+
+    public function testPipelineWhenTieBreakerCompletesOffsetSortThenLinksEchoTheSubmittedSort(): void
+    {
+        /** @Given the query contract of the orders endpoint, completed by the identifier */
+        $schema = Schema::create()->sortable(fields: ['created_at'])->tieBreaker(field: 'id');
+
+        /** @And query parameters carrying a sort lacking the identifier and a page size of one */
+        $query = Query::from(parameters: ['sort' => '-created_at', 'page' => ['size' => '1']]);
+
+        /** @And the base URI carrying the sort exactly as submitted */
+        $base = '/v1/orders?sort=-created_at';
+
+        /** @And the navigation link template rendered per page number */
+        $template = '%s&page[number]=%d&page[size]=1';
+
+        /** @When rendering the first page of a two-element result as a JSON:API response */
+        $response = OffsetCriteria::fromQuery(schema: $schema, request: $query)
+            ->page(items: ['a'], total: 2)
+            ->toResponse(baseUri: '/v1/orders');
+
+        /** @Then every navigation link echoes the submitted sort, without the identifier */
+        self::assertSame([
+            'data'  => ['a'],
+            'meta'  => [
+                'total'        => 2,
+                'per_page'     => 1,
+                'total_pages'  => 2,
+                'current_page' => 1,
+                'has_next'     => true,
+                'has_previous' => false
+            ],
+            'links' => [
+                'self'  => sprintf($template, $base, 1),
+                'first' => sprintf($template, $base, 1),
+                'next'  => sprintf($template, $base, 2),
+                'last'  => sprintf($template, $base, 2)
             ]
         ], json_decode($response->getBody()->getContents(), true));
     }
@@ -282,6 +367,12 @@ final class EndToEndTest extends TestCase
         /** @And the base URI carrying the sort and the released slot */
         $base = '/v1/eligible?sort=id&slot_end_time=2026-10-14T11%3A00%3A00Z&slot_start_time=2026-10-14T10%3A00%3A00Z';
 
+        /** @And the self link template */
+        $selfTemplate = '%s&page[size]=1';
+
+        /** @And the next link template rendered per cursor */
+        $nextTemplate = '%s&page[cursor]=%s&page[size]=1';
+
         /** @When rendering the cursor page built through the keyset view as a JSON:API response */
         $response = CursorCriteria::fromQuery(schema: $schema, request: $query)
             ->keyset()
@@ -296,8 +387,8 @@ final class EndToEndTest extends TestCase
                 'has_next' => true
             ],
             'links' => [
-                'self' => sprintf('%s&page[size]=1', $base),
-                'next' => sprintf('%s&page[cursor]=%s&page[size]=1', $base, Token::fromKeys(keys: [10])->toString())
+                'self' => sprintf($selfTemplate, $base),
+                'next' => sprintf($nextTemplate, $base, Token::fromKeys(keys: [10])->toString())
             ]
         ], json_decode($response->getBody()->getContents(), true));
     }
@@ -319,6 +410,9 @@ final class EndToEndTest extends TestCase
         /** @And the base URI carrying the sort and the window as the request ordered it */
         $base = '/overrides?sort=id&to=2026-10-31T23%3A59%3A59%2B00%3A00&from=2026-10-01T00%3A00%3A00%2B00%3A00';
 
+        /** @And the navigation link template rendered per page number */
+        $template = '%s&page[number]=%d&page[size]=1';
+
         /** @When rendering the second page of a three-element result as a JSON:API response */
         $response = OffsetCriteria::fromQuery(schema: $schema, request: $query)
             ->page(items: ['b'], total: 3)
@@ -336,11 +430,11 @@ final class EndToEndTest extends TestCase
                 'has_previous' => true
             ],
             'links' => [
-                'self'  => sprintf('%s&page[number]=2&page[size]=1', $base),
-                'first' => sprintf('%s&page[number]=1&page[size]=1', $base),
-                'prev'  => sprintf('%s&page[number]=1&page[size]=1', $base),
-                'next'  => sprintf('%s&page[number]=3&page[size]=1', $base),
-                'last'  => sprintf('%s&page[number]=3&page[size]=1', $base)
+                'self'  => sprintf($template, $base, 2),
+                'first' => sprintf($template, $base, 1),
+                'prev'  => sprintf($template, $base, 1),
+                'next'  => sprintf($template, $base, 3),
+                'last'  => sprintf($template, $base, 3)
             ]
         ], json_decode($response->getBody()->getContents(), true));
     }
@@ -363,6 +457,12 @@ final class EndToEndTest extends TestCase
         /** @And the base URI carrying the sort and the released slot */
         $base = '/v1/eligible?sort=id&slot_start_time=2026-10-14T10%3A00%3A00Z&slot_end_time=2026-10-14T11%3A00%3A00Z';
 
+        /** @And the self relation template */
+        $selfTemplate = '<%s&page[size]=1>; rel="self"';
+
+        /** @And the next relation template rendered per cursor */
+        $nextTemplate = '<%s&page[cursor]=%s&page[size]=1>; rel="next"';
+
         /** @When rendering the cursor page and reading its RFC 8288 Link header line */
         $header = CursorCriteria::fromQuery(schema: $schema, request: $query)
             ->keyset()
@@ -372,8 +472,8 @@ final class EndToEndTest extends TestCase
 
         /** @Then the self and next relations preserve the released slot */
         self::assertSame(implode(', ', [
-            sprintf('<%s&page[size]=1>; rel="self"', $base),
-            sprintf('<%s&page[cursor]=%s&page[size]=1>; rel="next"', $base, Token::fromKeys(keys: [10])->toString())
+            sprintf($selfTemplate, $base),
+            sprintf($nextTemplate, $base, Token::fromKeys(keys: [10])->toString())
         ]), $header);
     }
 

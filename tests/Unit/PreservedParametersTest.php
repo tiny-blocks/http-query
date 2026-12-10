@@ -101,10 +101,10 @@ final class PreservedParametersTest extends TestCase
         /** @Given a parameter name that is empty, bracketed, or reserved */
 
         /** @Then an exception indicating the preserved parameter is invalid is raised */
+        $template = 'Preserved parameter name <%s> is empty, bracketed, or reserved.';
+
         $this->expectException(PreservedParameterIsInvalid::class);
-        $this->expectExceptionMessage(
-            sprintf('Preserved parameter name <%s> is empty, bracketed, or reserved.', $name)
-        );
+        $this->expectExceptionMessage(sprintf($template, $name));
 
         /** @When creating the preserved parameters from it */
         PreservedParameters::from(parameters: [$name => 'value']);

@@ -100,6 +100,18 @@ final class CriteriaTest extends TestCase
         $criteria->keyset();
     }
 
+    public function testKeysetWhenOnlyTieBreakerDeclaredThenOrdersByItAscending(): void
+    {
+        /** @Given a schema completed by the identifier and declaring no default sort */
+        $schema = Schema::create()->tieBreaker(field: 'id');
+
+        /** @When building the keyset view from a request carrying no sort */
+        $keyset = Criteria::fromQuery(schema: $schema, request: Query::from(parameters: []))->keyset();
+
+        /** @Then the keyset is ordered by the identifier alone, ascending */
+        self::assertEquals(Sort::fromExpression(expression: 'id')->orders(), $keyset->orders());
+    }
+
     public function testFromQueryWhenNameCursorBreaksKindThenMessageOmitsTheToken(): void
     {
         /** @Given an opaque token carrying a client name and an identifier that is not a UUID */
@@ -187,6 +199,39 @@ final class CriteriaTest extends TestCase
 
         /** @Then every cursor key is null, so the first page is served */
         self::assertSame(['id' => null], $keyset->cursor());
+    }
+
+    public function testKeysetWhenNextCursorOfTieBrokenPageGivenThenCarriesEveryKey(): void
+    {
+        /** @Given a schema sorting by creation time, completed by a UUID identifier */
+        $schema = Schema::create()
+            ->sortable(fields: ['created_at'])
+            ->cursorKey(field: 'id', valueKind: ValueKind::UUID)
+            ->tieBreaker(field: 'id');
+
+        /** @And the first page of one row, fetched for a client sort from the newest */
+        $page = Criteria::fromQuery(
+            schema: $schema,
+            request: Query::from(parameters: ['sort' => '-created_at', 'page' => ['size' => '1']])
+        )->keyset()->page(items: [
+            ['created_at' => '2026-01-15T10:30:00Z', 'id' => '01900000-0000-7099-8000-000000000002'],
+            ['created_at' => '2026-01-15T10:30:00Z', 'id' => '01900000-0000-7099-8000-000000000001']
+        ]);
+
+        /** @When building the keyset view of the next page under the same submitted sort */
+        $keyset = Criteria::fromQuery(
+            schema: $schema,
+            request: Query::from(parameters: [
+                'sort' => '-created_at',
+                'page' => ['cursor' => $page->next()?->cursor()->toString(), 'size' => '1']
+            ])
+        )->keyset();
+
+        /** @Then the next page seeks past both the creation time and the identifier of the last row */
+        self::assertSame(
+            ['created_at' => '2026-01-15T10:30:00Z', 'id' => '01900000-0000-7099-8000-000000000002'],
+            $keyset->cursor()
+        );
     }
 
     public function testFromQueryWhenCursorPresentThenKeysetCarriesPageSizeAndCursor(): void
@@ -346,6 +391,28 @@ final class CriteriaTest extends TestCase
         Criteria::fromQuery(schema: $schema, request: Query::from(parameters: ['page' => ['cursor' => $token]]));
     }
 
+    public function testFromQueryWhenTieBreakerCursorValueBreaksDeclaredKindThenThrowsCursorIsInvalid(): void
+    {
+        /** @Given an opaque token whose identifier value is not a UUID */
+        $token = Token::fromKeys(keys: ['2026-01-15T10:30:00Z', 'not-a-uuid'])->toString();
+
+        /** @And a schema sorting by creation time, completed by a UUID identifier */
+        $schema = Schema::create()
+            ->sortable(fields: ['created_at'])
+            ->cursorKey(field: 'id', valueKind: ValueKind::UUID)
+            ->tieBreaker(field: 'id');
+
+        /** @Then an exception naming the kind and the tie-breaker cursor key is raised */
+        $this->expectException(CursorIsInvalid::class);
+        $this->expectExceptionMessage('Cursor token does not match the uuid kind for cursor key <id>.');
+
+        /** @When building the criteria from a request carrying that cursor and a client sort lacking the identifier */
+        Criteria::fromQuery(
+            schema: $schema,
+            request: Query::from(parameters: ['sort' => '-created_at', 'page' => ['cursor' => $token]])
+        );
+    }
+
     public static function schemaCopies(): array
     {
         $schema = Schema::create()->cursorKey(field: 'id', valueKind: ValueKind::UUID);
@@ -355,7 +422,8 @@ final class CriteriaTest extends TestCase
             'Filterable field'  => ['schema' => $schema->filterable(field: 'status', operators: [Operator::EQUAL])],
             'Maximum page size' => ['schema' => $schema->maxPerPage(maxPerPage: 50)],
             'Default page size' => ['schema' => $schema->defaultPerPage(defaultPerPage: 10)],
-            'Disjunction'       => ['schema' => $schema->allowDisjunction()]
+            'Disjunction'       => ['schema' => $schema->allowDisjunction()],
+            'Tie-breaker'       => ['schema' => $schema->tieBreaker(field: 'id')]
         ];
     }
 

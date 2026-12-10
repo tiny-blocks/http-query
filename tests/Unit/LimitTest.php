@@ -35,10 +35,13 @@ final class LimitTest extends TestCase
 
     public function testOfWhenSizeGivenThenExposesItAsAnInteger(): void
     {
-        /** @Given a page size */
+        /** @Given a limit of fifteen */
         $limit = Limit::of(size: 15);
 
+        /** @When reading it as an integer */
+        $size = $limit->toInteger();
+
         /** @Then the size is exposed as an integer */
-        self::assertSame(15, $limit->toInteger());
+        self::assertSame(15, $size);
     }
 }

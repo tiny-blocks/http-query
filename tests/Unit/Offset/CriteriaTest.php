@@ -126,6 +126,19 @@ final class CriteriaTest extends TestCase
         self::assertEquals(Sort::fromExpression(expression: '-created_at'), $sort);
     }
 
+    public function testSortWhenTieBreakerDeclaredThenTheEffectiveSortEndsWithIt(): void
+    {
+        /** @Given a schema allowing the client to sort by creation time, completed by the identifier */
+        $schema = Schema::create()->sortable(fields: ['created_at'])->tieBreaker(field: 'id');
+
+        /** @When reading the effective sort from a client sort lacking the identifier */
+        $sort = Criteria::fromQuery(schema: $schema, request: Query::from(parameters: ['sort' => '-created_at']))
+            ->sort();
+
+        /** @Then the effective sort is completed by the identifier in the direction of the last order */
+        self::assertEquals(Sort::fromExpression(expression: '-created_at,-id'), $sort);
+    }
+
     public function testFromQueryWhenCustomSchemaGivenThenAppliesItsDefaultPageSize(): void
     {
         /** @Given query parameters carrying a page number without a page size */

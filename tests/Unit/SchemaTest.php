@@ -10,8 +10,13 @@ use ReflectionClass;
 use ReflectionMethod;
 use TinyBlocks\HttpQuery\Exceptions\PageSizeOutOfRange;
 use TinyBlocks\HttpQuery\Exceptions\PreservedParameterIsInvalid;
+use TinyBlocks\HttpQuery\Exceptions\SortExpressionIsInvalid;
+use TinyBlocks\HttpQuery\Exceptions\SortFieldNotAllowed;
 use TinyBlocks\HttpQuery\Internal\Conjunction;
+use TinyBlocks\HttpQuery\Operator;
 use TinyBlocks\HttpQuery\Schema;
+use TinyBlocks\HttpQuery\Sort;
+use TinyBlocks\HttpQuery\ValueKind;
 
 final class SchemaTest extends TestCase
 {
@@ -87,6 +92,21 @@ final class SchemaTest extends TestCase
         self::assertSame(250, $actual);
     }
 
+    #[DataProvider('tieBreakerCompletions')]
+    public function testSortForWhenTieBreakerDeclaredThenCompletesClientSort(string $expression, string $expected): void
+    {
+        /** @Given a client sort expression and the effective sort expression it resolves to */
+
+        /** @And a schema sorting by creation time and name, completed by the identifier */
+        $schema = Schema::create()->sortable(fields: ['created_at', 'name'])->tieBreaker(field: 'id');
+
+        /** @When resolving the effective sort of the client sort */
+        $sort = $schema->sortFor(sort: Sort::fromExpression(expression: $expression));
+
+        /** @Then the identifier completes the effective sort only when the client sort lacks it */
+        self::assertSame($expected, $sort->toExpression());
+    }
+
     public function testMaxPerPageWhenBelowMinimumThenThrowsPageSizeOutOfRange(): void
     {
         /** @Given the default schema */
@@ -125,6 +145,33 @@ final class SchemaTest extends TestCase
         self::assertSame(50, $actual);
     }
 
+    public function testSortForWhenNoTieBreakerThenReturnsTheClientSortUnchanged(): void
+    {
+        /** @Given a schema allowing the client to sort by name and declaring no tie-breaker */
+        $schema = Schema::create()->sortable(fields: ['name']);
+
+        /** @And a client sort by name */
+        $sort = Sort::fromExpression(expression: '-name');
+
+        /** @When resolving the effective sort of the client sort */
+        $actual = $schema->sortFor(sort: $sort);
+
+        /** @Then the effective sort is the client sort itself */
+        self::assertSame($sort, $actual);
+    }
+
+    #[DataProvider('tieBreakerCopies')]
+    public function testTieBreakerWhenDeclaredBeforeAnotherCopyThenTheCopyKeepsIt(Schema $schema): void
+    {
+        /** @Given a schema copy derived after the identifier was declared as the tie-breaker */
+
+        /** @When resolving the effective sort of a request carrying no sort */
+        $sort = $schema->sortFor(sort: Sort::fromExpression(expression: ''));
+
+        /** @Then the copy still completes the effective sort with the identifier */
+        self::assertSame('id', $sort->toExpression());
+    }
+
     public function testDefaultPerPageWhenAboveMaximumThenThrowsPageSizeOutOfRange(): void
     {
         /** @Given the default schema */
@@ -151,19 +198,73 @@ final class SchemaTest extends TestCase
         $schema->defaultPerPage(defaultPerPage: 0);
     }
 
+    #[DataProvider('invalidTieBreakers')]
+    public function testTieBreakerWhenFieldIsInvalidThenThrowsSortExpressionIsInvalid(string $field): void
+    {
+        /** @Given a tie-breaker field that is empty, starts with a minus, or carries reserved characters */
+
+        /** @Then an exception indicating the sort expression is invalid is raised */
+        $template = 'Sort expression <%s> is invalid and could not be parsed.';
+
+        $this->expectException(SortExpressionIsInvalid::class);
+        $this->expectExceptionMessage(sprintf($template, $field));
+
+        /** @When declaring it as the field that completes every effective sort */
+        Schema::create()->tieBreaker(field: $field);
+    }
+
+    public function testSortForWhenNoClientSortThenTheTieBreakerCompletesTheDefaultSort(): void
+    {
+        /** @Given a schema completed by the identifier and sorted by default from the newest */
+        $schema = Schema::create()
+            ->tieBreaker(field: 'id')
+            ->defaultSort(sort: Sort::fromExpression(expression: '-created_at'));
+
+        /** @When resolving the effective sort of a request carrying no sort */
+        $sort = $schema->sortFor(sort: Sort::fromExpression(expression: ''));
+
+        /** @Then the default sort is completed by the identifier in its descending direction */
+        self::assertSame('-created_at,-id', $sort->toExpression());
+    }
+
     #[DataProvider('invalidNameCases')]
     public function testPreservingWhenNameIsInvalidThenThrowsPreservedParameterIsInvalid(string $name): void
     {
         /** @Given a parameter name that is empty, bracketed, or reserved */
 
         /** @Then an exception indicating the preserved parameter is invalid is raised */
+        $template = 'Preserved parameter name <%s> is empty, bracketed, or reserved.';
+
         $this->expectException(PreservedParameterIsInvalid::class);
-        $this->expectExceptionMessage(
-            sprintf('Preserved parameter name <%s> is empty, bracketed, or reserved.', $name)
-        );
+        $this->expectExceptionMessage(sprintf($template, $name));
 
         /** @When declaring it as a parameter every navigation URI preserves */
         Schema::create()->preserving(parameters: ['from', $name]);
+    }
+
+    public function testSortForWhenNoClientSortAndNoDefaultThenTheTieBreakerAloneAscends(): void
+    {
+        /** @Given a schema completed by the identifier and declaring no default sort */
+        $schema = Schema::create()->tieBreaker(field: 'id');
+
+        /** @When resolving the effective sort of a request carrying no sort */
+        $sort = $schema->sortFor(sort: Sort::fromExpression(expression: ''));
+
+        /** @Then the effective sort is the identifier alone, ascending */
+        self::assertSame('id', $sort->toExpression());
+    }
+
+    public function testSortForWhenFieldNeitherSortableNorTieBreakerThenThrowsSortFieldNotAllowed(): void
+    {
+        /** @Given a schema allowing the client to sort by name, completed by the identifier */
+        $schema = Schema::create()->sortable(fields: ['name'])->tieBreaker(field: 'id');
+
+        /** @Then an exception indicating the sort field is not allowed is raised */
+        $this->expectException(SortFieldNotAllowed::class);
+        $this->expectExceptionMessage('<status>');
+
+        /** @When resolving the effective sort of a client sort by an undeclared field */
+        $schema->sortFor(sort: Sort::fromExpression(expression: 'id,status'));
     }
 
     public function testConstructorWhenInvokedThroughReflectionThenInstantiatesTheStaticOnlyConjunction(): void
@@ -205,6 +306,42 @@ final class SchemaTest extends TestCase
             'Opening bracket'     => ['name' => 'window['],
             'Closing bracket'     => ['name' => 'window]'],
             'Bracketed path name' => ['name' => 'window[from]']
+        ];
+    }
+
+    public static function tieBreakerCopies(): array
+    {
+        $schema = Schema::create()->tieBreaker(field: 'id');
+
+        return [
+            'Cursor key'        => ['schema' => $schema->cursorKey(field: 'id', valueKind: ValueKind::UUID)],
+            'Preserving'        => ['schema' => $schema->preserving(parameters: ['from'])],
+            'Disjunction'       => ['schema' => $schema->allowDisjunction()],
+            'Sortable fields'   => ['schema' => $schema->sortable(fields: ['name'])],
+            'Filterable field'  => ['schema' => $schema->filterable(field: 'status', operators: [Operator::EQUAL])],
+            'Maximum page size' => ['schema' => $schema->maxPerPage(maxPerPage: 50)],
+            'Default page size' => ['schema' => $schema->defaultPerPage(defaultPerPage: 10)]
+        ];
+    }
+
+    public static function invalidTieBreakers(): array
+    {
+        return [
+            'Empty'              => ['field' => ''],
+            'Two fields'         => ['field' => 'id,name'],
+            'Leading minus'      => ['field' => '-id'],
+            'Reserved character' => ['field' => 'created at']
+        ];
+    }
+
+    public static function tieBreakerCompletions(): array
+    {
+        return [
+            'Tie-breaker alone'     => ['expression' => '-id', 'expected' => '-id'],
+            'Tie-breaker first'     => ['expression' => 'id,-name', 'expected' => 'id,-name'],
+            'Tie-breaker last'      => ['expression' => 'name,-id', 'expected' => 'name,-id'],
+            'Ascending last order'  => ['expression' => '-created_at,name', 'expected' => '-created_at,name,id'],
+            'Descending last order' => ['expression' => 'name,-created_at', 'expected' => 'name,-created_at,-id']
         ];
     }
 }
