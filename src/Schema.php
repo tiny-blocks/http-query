@@ -12,19 +12,21 @@ use TinyBlocks\HttpQuery\Exceptions\FilterShapeNotSupported;
 use TinyBlocks\HttpQuery\Exceptions\FilterValueNotAllowed;
 use TinyBlocks\HttpQuery\Exceptions\PageSizeOutOfRange;
 use TinyBlocks\HttpQuery\Exceptions\PreservedParameterIsInvalid;
+use TinyBlocks\HttpQuery\Exceptions\SortExpressionIsInvalid;
 use TinyBlocks\HttpQuery\Exceptions\SortFieldNotAllowed;
 use TinyBlocks\HttpQuery\Internal\AllowedFilters;
 use TinyBlocks\HttpQuery\Internal\Conjunction;
 use TinyBlocks\HttpQuery\Internal\Cursor\CursorKeys;
 use TinyBlocks\HttpQuery\Internal\ParameterName;
+use TinyBlocks\HttpQuery\Internal\TieBreaker;
 
 /**
  * Declarative contract of the query an endpoint accepts, used to validate an incoming request.
  *
  * <p>It declares the filterable fields with their permitted operators, values, and kinds, the
  * client-sortable fields, the kind each cursor key value must match, the sort applied when the
- * client sends none, the page-size bounds, and the other query parameters every navigation URI
- * preserves.
+ * client sends none, the unique field completing every effective sort, the page-size bounds, and
+ * the other query parameters every navigation URI preserves.
  * The query parameter names follow JSON:API and are fixed: <code>filter</code>, <code>sort</code>,
  * and the <code>page</code> family. The default page size is 20 and the maximum is 100.</p>
  */
@@ -36,6 +38,7 @@ final readonly class Schema
         private array $preserved,
         private CursorKeys $cursorKeys,
         private int $maxPerPage,
+        private TieBreaker $tieBreaker,
         private int $defaultPerPage,
         private array $sortableFields,
         private bool $allowsDisjunction
@@ -82,6 +85,7 @@ final readonly class Schema
             preserved: [],
             cursorKeys: CursorKeys::createFromEmpty(),
             maxPerPage: 100,
+            tieBreaker: TieBreaker::none(),
             defaultPerPage: 20,
             sortableFields: [],
             allowsDisjunction: false
@@ -91,23 +95,23 @@ final readonly class Schema
     /**
      * Returns the effective sort, the configured default when the client omits one.
      *
+     * <p>When the schema declares a tie-breaker, the effective sort is completed by it, so it always
+     * ends in a unique field. The client may order by the tie-breaker field without it being declared
+     * sortable.</p>
+     *
      * @param Sort $sort The incoming sort parsed from the request.
      * @return Sort The effective sort applied to the store.
-     * @throws SortFieldNotAllowed If an order targets a field that was never declared sortable.
+     * @throws SortFieldNotAllowed If an order targets a field that is neither sortable nor the tie-breaker.
      */
     public function sortFor(Sort $sort): Sort
     {
-        if ($sort->isEmpty()) {
-            return $this->byDefault;
-        }
-
-        foreach ($sort->orders() as $order) {
-            if (!in_array($order->field(), $this->sortableFields, true)) {
-                throw SortFieldNotAllowed::from(field: $order->field());
+        foreach ($sort->fields() as $field) {
+            if (!in_array($field, $this->sortableFields, true) && !$this->tieBreaker->matches(field: $field)) {
+                throw SortFieldNotAllowed::from(field: $field);
             }
         }
 
-        return $sort;
+        return $this->tieBreaker->complete(sort: $sort->isEmpty() ? $this->byDefault : $sort);
     }
 
     /**
@@ -124,6 +128,7 @@ final readonly class Schema
             preserved: $this->preserved,
             cursorKeys: $this->cursorKeys,
             maxPerPage: $this->maxPerPage,
+            tieBreaker: $this->tieBreaker,
             defaultPerPage: $this->defaultPerPage,
             sortableFields: $fields,
             allowsDisjunction: $this->allowsDisjunction
@@ -167,6 +172,7 @@ final readonly class Schema
             preserved: $this->preserved,
             cursorKeys: $this->cursorKeys->with(kind: $valueKind, field: $field),
             maxPerPage: $this->maxPerPage,
+            tieBreaker: $this->tieBreaker,
             defaultPerPage: $this->defaultPerPage,
             sortableFields: $this->sortableFields,
             allowsDisjunction: $this->allowsDisjunction
@@ -199,6 +205,7 @@ final readonly class Schema
             preserved: $this->preserved,
             cursorKeys: $this->cursorKeys,
             maxPerPage: $this->maxPerPage,
+            tieBreaker: $this->tieBreaker,
             defaultPerPage: $this->defaultPerPage,
             sortableFields: $this->sortableFields,
             allowsDisjunction: $this->allowsDisjunction
@@ -220,6 +227,7 @@ final readonly class Schema
             preserved: $this->preserved,
             cursorKeys: $this->cursorKeys,
             maxPerPage: $maxPerPage,
+            tieBreaker: $this->tieBreaker,
             defaultPerPage: $this->defaultPerPage,
             sortableFields: $this->sortableFields,
             allowsDisjunction: $this->allowsDisjunction
@@ -249,6 +257,36 @@ final readonly class Schema
             )),
             cursorKeys: $this->cursorKeys,
             maxPerPage: $this->maxPerPage,
+            tieBreaker: $this->tieBreaker,
+            defaultPerPage: $this->defaultPerPage,
+            sortableFields: $this->sortableFields,
+            allowsDisjunction: $this->allowsDisjunction
+        );
+    }
+
+    /**
+     * Returns a copy of the Schema declaring the unique field that completes every effective sort.
+     *
+     * <p>A keyset page is deterministic only when the sort is a total order, which needs a unique field
+     * as its last key. When the effective sort, the client sort or else the default sort, does not order
+     * by the field, the field is appended in the direction of the last order. An effective sort that
+     * already orders by the field is left unchanged, and an empty one becomes the field alone, ascending.
+     * The client may order by the field without it being declared sortable. The submitted sort echoed in
+     * the navigation links stays as the client sent it.</p>
+     *
+     * @param string $field The unique field that completes every effective sort.
+     * @return Schema A copy carrying the tie-breaker field.
+     * @throws SortExpressionIsInvalid If the field is empty, starts with a minus, or carries reserved characters.
+     */
+    public function tieBreaker(string $field): Schema
+    {
+        return new Schema(
+            allowed: $this->allowed,
+            byDefault: $this->byDefault,
+            preserved: $this->preserved,
+            cursorKeys: $this->cursorKeys,
+            maxPerPage: $this->maxPerPage,
+            tieBreaker: TieBreaker::from(field: $field),
             defaultPerPage: $this->defaultPerPage,
             sortableFields: $this->sortableFields,
             allowsDisjunction: $this->allowsDisjunction
@@ -269,6 +307,7 @@ final readonly class Schema
             preserved: $this->preserved,
             cursorKeys: $this->cursorKeys,
             maxPerPage: $this->maxPerPage,
+            tieBreaker: $this->tieBreaker,
             defaultPerPage: $this->defaultPerPage,
             sortableFields: $this->sortableFields,
             allowsDisjunction: $this->allowsDisjunction
@@ -350,6 +389,7 @@ final readonly class Schema
             preserved: $this->preserved,
             cursorKeys: $this->cursorKeys,
             maxPerPage: $this->maxPerPage,
+            tieBreaker: $this->tieBreaker,
             defaultPerPage: $defaultPerPage,
             sortableFields: $this->sortableFields,
             allowsDisjunction: $this->allowsDisjunction
@@ -369,6 +409,7 @@ final readonly class Schema
             preserved: $this->preserved,
             cursorKeys: $this->cursorKeys,
             maxPerPage: $this->maxPerPage,
+            tieBreaker: $this->tieBreaker,
             defaultPerPage: $this->defaultPerPage,
             sortableFields: $this->sortableFields,
             allowsDisjunction: true

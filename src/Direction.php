@@ -26,6 +26,19 @@ enum Direction: string
     }
 
     /**
+     * Returns the SQL keyword ordering a column in this direction.
+     *
+     * @return string ASC when ascending, DESC when descending.
+     */
+    public function sqlKeyword(): string
+    {
+        return match ($this) {
+            Direction::ASCENDING  => 'ASC',
+            Direction::DESCENDING => 'DESC'
+        };
+    }
+
+    /**
      * Returns the strict comparison operator that seeks past the cursor in this direction.
      *
      * @return string A greater-than sign when ascending, a less-than sign when descending.

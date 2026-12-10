@@ -11,10 +11,6 @@ use TinyBlocks\HttpQuery\Cursor\Keyset;
  */
 final readonly class SeekClause implements SqlClause
 {
-    /**
-     * @param string $sql The row-value predicate selecting the rows beyond the cursor.
-     * @param array<string, mixed> $parameters The cursor key values bound to the predicate placeholders.
-     */
     private function __construct(private string $sql, private array $parameters)
     {
     }
@@ -40,6 +36,12 @@ final readonly class SeekClause implements SqlClause
             return new SeekClause(sql: '', parameters: []);
         }
 
+        $nameTemplate = 'seek_%s';
+        $groupTemplate = '(%s)';
+        $equalityTemplate = '%s = %s';
+        $predicateTemplate = '%s %s %s';
+        $placeholderTemplate = ':%s';
+
         $parameters = [];
         $clauses = [];
         $equalities = [];
@@ -47,16 +49,17 @@ final readonly class SeekClause implements SqlClause
         foreach ($orders as $order) {
             $field = $order->field();
             $column = $columns->for(field: $field);
-            $name = sprintf('seek_%s', $field);
-            $bind = sprintf($column->binding(), sprintf(':%s', $name));
+            $name = sprintf($nameTemplate, $field);
+            $bindingTemplate = $column->binding();
+            $bind = sprintf($bindingTemplate, sprintf($placeholderTemplate, $name));
 
             $parameters[$name] = $cursor[$field];
-            $predicate = sprintf('%s %s %s', $column->column(), $order->direction()->seekOperator(), $bind);
-            $clauses[] = sprintf('(%s)', implode(' AND ', [...$equalities, $predicate]));
-            $equalities[] = sprintf('%s = %s', $column->column(), $bind);
+            $predicate = sprintf($predicateTemplate, $column->column(), $order->direction()->seekOperator(), $bind);
+            $clauses[] = sprintf($groupTemplate, implode(' AND ', [...$equalities, $predicate]));
+            $equalities[] = sprintf($equalityTemplate, $column->column(), $bind);
         }
 
-        return new SeekClause(sql: sprintf('(%s)', implode(' OR ', $clauses)), parameters: $parameters);
+        return new SeekClause(sql: sprintf($groupTemplate, implode(' OR ', $clauses)), parameters: $parameters);
     }
 
     /**

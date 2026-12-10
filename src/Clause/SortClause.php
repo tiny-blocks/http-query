@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace TinyBlocks\HttpQuery\Clause;
 
-use TinyBlocks\HttpQuery\Direction;
 use TinyBlocks\HttpQuery\Order;
 
 /**
@@ -25,11 +24,12 @@ final readonly class SortClause implements SqlClause
      */
     public static function from(array $orders, FilterColumns $columns): SortClause
     {
+        $template = '%s %s';
         $parts = array_map(
             static fn(Order $order): string => sprintf(
-                '%s %s',
+                $template,
                 $columns->for(field: $order->field())->column(),
-                $order->direction() === Direction::DESCENDING ? 'DESC' : 'ASC'
+                $order->direction()->sqlKeyword()
             ),
             $orders
         );

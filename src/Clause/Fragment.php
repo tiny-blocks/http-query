@@ -9,10 +9,6 @@ namespace TinyBlocks\HttpQuery\Clause;
  */
 final readonly class Fragment
 {
-    /**
-     * @param string $sql The rendered fragment.
-     * @param array<string, mixed> $parameters The values bound to the fragment placeholders.
-     */
     private function __construct(private string $sql, private array $parameters)
     {
     }

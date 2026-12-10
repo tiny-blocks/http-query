@@ -8,11 +8,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionMethod;
-use TinyBlocks\HttpQuery\Clause\FilterColumn;
+use Test\TinyBlocks\HttpQuery\Models\CaseInsensitiveContains;
 use TinyBlocks\HttpQuery\Clause\FilterColumns;
 use TinyBlocks\HttpQuery\Clause\Filters;
-use TinyBlocks\HttpQuery\Clause\Fragment;
-use TinyBlocks\HttpQuery\Clause\OperatorRenderer;
 use TinyBlocks\HttpQuery\Comparison;
 use TinyBlocks\HttpQuery\Exceptions\FilterColumnNotMapped;
 use TinyBlocks\HttpQuery\Group;
@@ -319,31 +317,15 @@ final class FiltersTest extends TestCase
         );
 
         /** @And a custom renderer rendering equality as a case-insensitive contains */
-        $renderer = new class implements OperatorRenderer {
-            public function render(FilterColumn $column, int $offset, Comparison $comparison): Fragment
-            {
-                $name = sprintf('filter_%d', $offset);
-                $bind = sprintf($column->binding(), sprintf(':%s', $name));
-
-                return Fragment::of(
-                    sql: sprintf('LOWER(%s) LIKE LOWER(%s)', $column->column(), $bind),
-                    parameters: [$name => sprintf('%%%s%%', $comparison->firstValue())]
-                );
-            }
-
-            public function supports(Operator $operator): bool
-            {
-                return $operator === Operator::EQUAL;
-            }
-        };
+        $renderer = new CaseInsensitiveContains();
 
         /** @When the tree is rendered with the custom renderer */
         $filters = Filters::fromTree(
-            $tree,
-            FilterColumns::create()
+            filter: $tree,
+            columns: FilterColumns::create()
                 ->plain(field: 'name', column: 'pme.name')
                 ->plain(field: 'code', column: 'pme.code'),
-            $renderer
+            renderers: $renderer
         );
 
         /** @Then the custom rendering is applied to every comparison in the tree */
@@ -451,29 +433,13 @@ final class FiltersTest extends TestCase
         $comparison = Comparison::of(field: 'name', values: ['acme'], operator: Operator::EQUAL);
 
         /** @And a custom renderer rendering equality as a case-insensitive contains */
-        $renderer = new class implements OperatorRenderer {
-            public function render(FilterColumn $column, int $offset, Comparison $comparison): Fragment
-            {
-                $name = sprintf('filter_%d', $offset);
-                $bind = sprintf($column->binding(), sprintf(':%s', $name));
-
-                return Fragment::of(
-                    sql: sprintf('LOWER(%s) LIKE LOWER(%s)', $column->column(), $bind),
-                    parameters: [$name => sprintf('%%%s%%', $comparison->firstValue())]
-                );
-            }
-
-            public function supports(Operator $operator): bool
-            {
-                return $operator === Operator::EQUAL;
-            }
-        };
+        $renderer = new CaseInsensitiveContains();
 
         /** @When the predicate is assembled with the custom renderer */
         $filters = Filters::from(
-            FilterColumns::create()->plain(field: 'name', column: 'pme.name'),
-            [$comparison],
-            $renderer
+            columns: FilterColumns::create()->plain(field: 'name', column: 'pme.name'),
+            comparisons: [$comparison],
+            renderers: $renderer
         );
 
         /** @Then the custom rendering is used instead of the built-in equality */

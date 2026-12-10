@@ -49,7 +49,7 @@ final class PageTest extends TestCase
         /** @Given a keyset pagination with an absent incoming cursor and a page size of two */
         $pagination = Pagination::from(cursor: Token::none(), perPage: 2);
 
-        /** @And a cursor page built from items fetched within the page size */
+        /** @When building a cursor page from items fetched within the page size */
         $page = Page::from(
             sort: $this->sort,
             items: [10, 20],
@@ -109,6 +109,8 @@ final class PageTest extends TestCase
         $response = $page->toResponse(baseUri: '/v1/orders');
 
         /** @Then the self link is cursor-style, carrying only the page size and never an offset page number */
+        $template = '/v1/orders?page[cursor]=%s&page[size]=2';
+
         self::assertSame([
             'data'  => [10, 20],
             'meta'  => [
@@ -117,7 +119,7 @@ final class PageTest extends TestCase
             ],
             'links' => [
                 'self' => '/v1/orders?page[size]=2',
-                'next' => sprintf('/v1/orders?page[cursor]=%s&page[size]=2', Token::fromKeys(keys: [20])->toString())
+                'next' => sprintf($template, Token::fromKeys(keys: [20])->toString())
             ]
         ], json_decode($response->getBody()->getContents(), true));
     }
@@ -158,6 +160,8 @@ final class PageTest extends TestCase
         $response = $page->toResponse(baseUri: '/v1/orders');
 
         /** @Then the response body carries the trimmed data, the meta, and the forward-only links */
+        $linkTemplate = '/v1/orders?page[cursor]=%s&page[size]=2';
+
         self::assertSame([
             'data'  => [10, 20],
             'meta'  => [
@@ -165,15 +169,17 @@ final class PageTest extends TestCase
                 'has_next' => true
             ],
             'links' => [
-                'self' => sprintf('/v1/orders?page[cursor]=%s&page[size]=2', $token),
-                'next' => sprintf('/v1/orders?page[cursor]=%s&page[size]=2', Token::fromKeys(keys: [20])->toString())
+                'self' => sprintf($linkTemplate, $token),
+                'next' => sprintf($linkTemplate, Token::fromKeys(keys: [20])->toString())
             ]
         ], json_decode($response->getBody()->getContents(), true));
 
         /** @And the Link header folds the self and next relations */
+        $relationTemplate = '</v1/orders?page[cursor]=%s&page[size]=2>; rel="%s"';
+
         self::assertSame(implode(', ', [
-            sprintf('</v1/orders?page[cursor]=%s&page[size]=2>; rel="self"', $token),
-            sprintf('</v1/orders?page[cursor]=%s&page[size]=2>; rel="next"', Token::fromKeys(keys: [20])->toString())
+            sprintf($relationTemplate, $token, 'self'),
+            sprintf($relationTemplate, Token::fromKeys(keys: [20])->toString(), 'next')
         ]), $response->getHeaderLine('Link'));
     }
 
@@ -219,6 +225,8 @@ final class PageTest extends TestCase
         $response = $page->toResponse(baseUri: '/v1/notifications');
 
         /** @Then the supplied counter renders inside meta, after the pagination contents */
+        $linkTemplate = '/v1/notifications?page[cursor]=%s&page[size]=2';
+
         self::assertSame([
             'data'  => [10, 20],
             'meta'  => [
@@ -228,20 +236,16 @@ final class PageTest extends TestCase
             ],
             'links' => [
                 'self' => '/v1/notifications?page[size]=2',
-                'next' => sprintf(
-                    '/v1/notifications?page[cursor]=%s&page[size]=2',
-                    Token::fromKeys(keys: [20])->toString()
-                )
+                'next' => sprintf($linkTemplate, Token::fromKeys(keys: [20])->toString())
             ]
         ], json_decode($response->getBody()->getContents(), true));
 
         /** @And the RFC 8288 Link header still folds the self and next relations */
+        $relationTemplate = '</v1/notifications?page[cursor]=%s&page[size]=2>; rel="next"';
+
         self::assertSame(implode(', ', [
             '</v1/notifications?page[size]=2>; rel="self"',
-            sprintf(
-                '</v1/notifications?page[cursor]=%s&page[size]=2>; rel="next"',
-                Token::fromKeys(keys: [20])->toString()
-            )
+            sprintf($relationTemplate, Token::fromKeys(keys: [20])->toString())
         ]), $response->getHeaderLine('Link'));
     }
 
@@ -256,8 +260,11 @@ final class PageTest extends TestCase
             pagination: Pagination::from(cursor: Token::none(), perPage: 2)
         );
 
+        /** @And a projection template prefixing each item with a hash */
+        $template = '#%d';
+
         /** @When mapping the items through a projection */
-        $mapped = $page->map(transformation: static fn(int $element): string => sprintf('#%d', $element));
+        $mapped = $page->map(transformation: static fn(int $element): string => sprintf($template, $element));
 
         /** @Then the items are projected through the transformation */
         self::assertSame(['#10', '#20'], $mapped->items()->toArray());
@@ -290,6 +297,8 @@ final class PageTest extends TestCase
         $response = $page->toResponse(baseUri: '/v1/orders');
 
         /** @Then the body carries the projected data, the meta, and the forward-only links */
+        $template = '/v1/orders?page[cursor]=%s&page[size]=2';
+
         self::assertSame([
             'data'  => [10, 20],
             'meta'  => [
@@ -297,8 +306,8 @@ final class PageTest extends TestCase
                 'has_next' => true
             ],
             'links' => [
-                'self' => sprintf('/v1/orders?page[cursor]=%s&page[size]=2', $token),
-                'next' => sprintf('/v1/orders?page[cursor]=%s&page[size]=2', Token::fromKeys(keys: [20])->toString())
+                'self' => sprintf($template, $token),
+                'next' => sprintf($template, Token::fromKeys(keys: [20])->toString())
             ]
         ], json_decode($response->getBody()->getContents(), true));
     }
@@ -308,7 +317,7 @@ final class PageTest extends TestCase
         /** @Given a keyset pagination with an absent incoming cursor and a page size of two */
         $pagination = Pagination::from(cursor: Token::none(), perPage: 2);
 
-        /** @And a cursor page built over items fetched for the page size plus one */
+        /** @When building a cursor page over items fetched for the page size plus one */
         $page = Page::from(
             sort: $this->sort,
             items: [10, 20, 30],

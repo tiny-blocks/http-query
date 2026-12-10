@@ -7,19 +7,13 @@ namespace TinyBlocks\HttpQuery\Clause;
 use TinyBlocks\HttpQuery\Comparison;
 use TinyBlocks\HttpQuery\Exceptions\FilterColumnNotMapped;
 use TinyBlocks\HttpQuery\Filter;
-use TinyBlocks\HttpQuery\Group;
-use TinyBlocks\HttpQuery\Internal\FilterClause;
-use TinyBlocks\HttpQuery\LogicalOperator;
+use TinyBlocks\HttpQuery\Internal\FilterRenderer;
 
 /**
  * Predicate assembled from comparisons mapped onto their columns.
  */
 final readonly class Filters implements SqlClause
 {
-    /**
-     * @param string $sql The predicate rendered from the comparisons.
-     * @param array<string, mixed> $parameters The values bound to the predicate placeholders.
-     */
     private function __construct(private string $sql, private array $parameters)
     {
     }
@@ -38,40 +32,17 @@ final readonly class Filters implements SqlClause
      */
     public static function from(FilterColumns $columns, array $comparisons, OperatorRenderer ...$renderers): Filters
     {
+        $rendering = FilterRenderer::from($columns, ...$renderers);
         $parameters = [];
         $fragments = [];
 
         foreach ($comparisons as $comparison) {
-            $fragment = self::renderComparison(
-                offset: count($parameters),
-                columns: $columns,
-                renderers: $renderers,
-                comparison: $comparison
-            );
+            $fragment = $rendering->comparison(offset: count($parameters), comparison: $comparison);
             $fragments[] = $fragment->sql();
             $parameters = [...$parameters, ...$fragment->parameters()];
         }
 
         return new Filters(sql: implode(' AND ', $fragments), parameters: $parameters);
-    }
-
-    /**
-     * Renders any filter node into a fragment, threading the placeholder offset.
-     *
-     * @param Filter $filter The node to render.
-     * @param int $offset The number of placeholders already bound by earlier fragments.
-     * @param FilterColumns $columns The column each field maps to.
-     * @param array<OperatorRenderer> $renderers The custom renderers consulted before the built-in rendering.
-     * @return Fragment The rendered fragment.
-     */
-    private static function render(Filter $filter, int $offset, FilterColumns $columns, array $renderers): Fragment
-    {
-        if ($filter instanceof Group) {
-            return self::renderGroup(group: $filter, offset: $offset, columns: $columns, renderers: $renderers);
-        }
-
-        /** @var Comparison $filter */
-        return self::renderComparison(offset: $offset, columns: $columns, renderers: $renderers, comparison: $filter);
     }
 
     /**
@@ -89,84 +60,9 @@ final readonly class Filters implements SqlClause
      */
     public static function fromTree(Filter $filter, FilterColumns $columns, OperatorRenderer ...$renderers): Filters
     {
-        $fragment = self::render(filter: $filter, offset: 0, columns: $columns, renderers: $renderers);
+        $fragment = FilterRenderer::from($columns, ...$renderers)->render(filter: $filter, offset: 0);
 
         return new Filters(sql: $fragment->sql(), parameters: $fragment->parameters());
-    }
-
-    /**
-     * @param list<string> $parts
-     * @param array<string, mixed> $parameters
-     */
-    private static function joinParts(Group $group, array $parts, array $parameters): Fragment
-    {
-        if ($parts === []) {
-            return Fragment::of(sql: '', parameters: []);
-        }
-
-        $connective = $group->operator() === LogicalOperator::AND ? ' AND ' : ' OR ';
-        $sql = count($parts) === 1 ? $parts[0] : sprintf('(%s)', implode($connective, $parts));
-
-        return Fragment::of(sql: $sql, parameters: $parameters);
-    }
-
-    /**
-     * Renders a group, joining its non-empty children with the group connective.
-     *
-     * @param Group $group The group to render.
-     * @param int $offset The number of placeholders already bound by earlier fragments.
-     * @param FilterColumns $columns The column each field maps to.
-     * @param array<OperatorRenderer> $renderers The custom renderers consulted before the built-in rendering.
-     * @return Fragment The rendered group fragment, empty when no child renders.
-     */
-    private static function renderGroup(Group $group, int $offset, FilterColumns $columns, array $renderers): Fragment
-    {
-        $parameters = [];
-        $parts = [];
-
-        foreach ($group->filters() as $child) {
-            $fragment = self::render(
-                filter: $child,
-                offset: ($offset + count($parameters)),
-                columns: $columns,
-                renderers: $renderers
-            );
-
-            if ($fragment->sql() === '') {
-                continue;
-            }
-
-            $parts[] = $fragment->sql();
-            $parameters = [...$parameters, ...$fragment->parameters()];
-        }
-
-        return self::joinParts(group: $group, parts: $parts, parameters: $parameters);
-    }
-
-    /**
-     * Renders a single comparison, by the first supporting custom renderer or the built-in rendering.
-     *
-     * @param int $offset The number of placeholders already bound by earlier fragments.
-     * @param FilterColumns $columns The column each field maps to.
-     * @param array<OperatorRenderer> $renderers The custom renderers consulted before the built-in rendering.
-     * @param Comparison $comparison The comparison to render.
-     * @return Fragment The rendered comparison fragment.
-     */
-    private static function renderComparison(
-        int $offset,
-        FilterColumns $columns,
-        array $renderers,
-        Comparison $comparison
-    ): Fragment {
-        $column = $columns->for(field: $comparison->field());
-        $renderer = array_find(
-            $renderers,
-            static fn(OperatorRenderer $renderer): bool => $renderer->supports(operator: $comparison->operator())
-        );
-
-        return is_null($renderer)
-            ? FilterClause::from(column: $column, offset: $offset, comparison: $comparison)
-            : $renderer->render(column: $column, offset: $offset, comparison: $comparison);
     }
 
     /**

@@ -34,6 +34,20 @@ final class DirectionTest extends TestCase
         self::assertSame($token, $actual);
     }
 
+    #[DataProvider('sqlKeywordCases')]
+    public function testSqlKeywordWhenCaseGivenThenReturnsTheOrderingKeyword(
+        string $keyword,
+        Direction $direction
+    ): void {
+        /** @Given a sort direction and the SQL keyword ordering a column in it */
+
+        /** @When reading the SQL keyword */
+        $actual = $direction->sqlKeyword();
+
+        /** @Then the keyword matches the expected ordering */
+        self::assertSame($keyword, $actual);
+    }
+
     #[DataProvider('prefixCases')]
     public function testPrefixWhenCaseGivenThenReturnsTheSortExpressionPrefix(
         string $prefix,
@@ -75,6 +89,14 @@ final class DirectionTest extends TestCase
         return [
             'ASCENDING'  => ['direction' => Direction::ASCENDING, 'token' => 'asc'],
             'DESCENDING' => ['direction' => Direction::DESCENDING, 'token' => 'desc']
+        ];
+    }
+
+    public static function sqlKeywordCases(): array
+    {
+        return [
+            'ASCENDING'  => ['direction' => Direction::ASCENDING, 'keyword' => 'ASC'],
+            'DESCENDING' => ['direction' => Direction::DESCENDING, 'keyword' => 'DESC']
         ];
     }
 

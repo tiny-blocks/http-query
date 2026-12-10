@@ -34,6 +34,20 @@ final class LogicalOperatorTest extends TestCase
         self::assertSame($token, $actual);
     }
 
+    #[DataProvider('sqlKeywordCases')]
+    public function testSqlKeywordWhenCaseGivenThenReturnsTheJoiningKeyword(
+        string $keyword,
+        LogicalOperator $operator
+    ): void {
+        /** @Given a logical connective and the SQL keyword joining the children of a group under it */
+
+        /** @When reading the SQL keyword */
+        $actual = $operator->sqlKeyword();
+
+        /** @Then the keyword matches the expected connective */
+        self::assertSame($keyword, $actual);
+    }
+
     #[DataProvider('precedenceCases')]
     public function testBindsTighterThanWhenComparedToOtherThenReflectsPrecedence(
         LogicalOperator $other,
@@ -72,6 +86,14 @@ final class LogicalOperatorTest extends TestCase
                 'other'    => LogicalOperator::OR,
                 'expected' => false
             ]
+        ];
+    }
+
+    public static function sqlKeywordCases(): array
+    {
+        return [
+            'OR'  => ['operator' => LogicalOperator::OR, 'keyword' => 'OR'],
+            'AND' => ['operator' => LogicalOperator::AND, 'keyword' => 'AND']
         ];
     }
 

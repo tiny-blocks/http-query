@@ -9,9 +9,6 @@ namespace TinyBlocks\HttpQuery\Clause;
  */
 final readonly class Every implements SqlClause
 {
-    /**
-     * @param array<SqlClause> $clauses The clauses combined with AND.
-     */
     private function __construct(private array $clauses)
     {
     }

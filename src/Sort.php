@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyBlocks\HttpQuery;
 
 use TinyBlocks\Collection\Collection;
+use TinyBlocks\Collection\KeyPreservation;
 use TinyBlocks\HttpQuery\Exceptions\SortExpressionIsInvalid;
 use TinyBlocks\HttpQuery\Internal\SortToken;
 
@@ -44,6 +45,21 @@ final readonly class Sort
         );
 
         return new Sort(orders: $orders);
+    }
+
+    /**
+     * Returns the fields of the orders in the request order.
+     *
+     * @return list<string> The field of each order, in the request order.
+     */
+    public function fields(): array
+    {
+        /** @var Collection<Order> $orders */
+        $orders = Collection::createFrom(elements: $this->orders);
+
+        return $orders
+            ->map(transformations: static fn(Order $order): string => $order->field())
+            ->toArray(keyPreservation: KeyPreservation::DISCARD);
     }
 
     /**
