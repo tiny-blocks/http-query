@@ -77,10 +77,6 @@ parameters:
           path: src/Internal/PreservedPairs.php
         - identifier: argument.type
           path: src/Internal/PreservedPairs.php
-        # reduce() folds the links into the associative body; phpstan before 2.4 widens the carry to array<mixed>.
-        - identifier: return.type
-          path: src/Links.php
-          reportUnmatched: false
         # The page metadata is an associative array of scalars passed through to the response body.
         - identifier: missingType.iterableValue
           path: src/Internal/Rendering.php

@@ -370,6 +370,72 @@ final class CriteriaTest extends TestCase
         Criteria::fromQuery(schema: $schema, request: Query::from(parameters: ['page' => ['cursor' => $token]]));
     }
 
+    public function testFromQueryWhenDatetimeCursorValueOutOfRangeThenThrowsCursorIsInvalid(): void
+    {
+        /** @Given an opaque token whose creation timestamp falls before year 0001 */
+        $token = Token::fromKeys(keys: ['0000-12-31T23:59:59Z', '0b6f4a52-2c1d-4f7e-9a3b-5d8e1c2f4a6b'])->toString();
+
+        /** @And a schema declaring the timestamp cursor key as a date-time and the identifier as a UUID */
+        $schema = Schema::create()
+            ->cursorKey(field: 'id', valueKind: ValueKind::UUID)
+            ->cursorKey(field: 'created_at', valueKind: ValueKind::DATETIME)
+            ->defaultSort(sort: Sort::fromExpression(expression: '-created_at,-id'));
+
+        /** @Then an exception naming the kind and the timestamp cursor key is raised */
+        $this->expectException(CursorIsInvalid::class);
+        $this->expectExceptionMessage('Cursor token does not match the datetime kind for cursor key <created_at>.');
+
+        /** @When building the criteria from a request carrying that cursor */
+        Criteria::fromQuery(schema: $schema, request: Query::from(parameters: ['page' => ['cursor' => $token]]));
+    }
+
+    public function testFromQueryWhenCursorTokenCannotBeDecodedThenTheFailureCarriesNoKeyOrKind(): void
+    {
+        /** @Given a schema declaring the identifier cursor key as a UUID and a default sort over it */
+        $schema = Schema::create()
+            ->cursorKey(field: 'id', valueKind: ValueKind::UUID)
+            ->defaultSort(sort: Sort::fromExpression(expression: 'id'));
+
+        /** @And a request carrying a cursor token that cannot be decoded */
+        $query = Query::from(parameters: ['page' => ['cursor' => 'not-a-token!']]);
+
+        try {
+            /** @When building the criteria from that request */
+            Criteria::fromQuery(schema: $schema, request: $query);
+        } catch (CursorIsInvalid $invalid) {
+            /** @Then the failure carries neither a cursor key nor a kind */
+            self::assertNull($invalid->field());
+            self::assertNull($invalid->valueKind());
+        }
+    }
+
+    #[DataProvider('cursorKeyKindMismatches')]
+    public function testFromQueryWhenCursorValueBreaksItsKindThenTheMismatchCarriesTheKeyAndKind(
+        array $keys,
+        string $field,
+        ValueKind $valueKind
+    ): void {
+        /** @Given cursor key values one of which breaks the kind declared for its cursor key */
+
+        /** @And a schema declaring the timestamp cursor key as a date-time and the identifier as a UUID */
+        $schema = Schema::create()
+            ->cursorKey(field: 'id', valueKind: ValueKind::UUID)
+            ->cursorKey(field: 'created_at', valueKind: ValueKind::DATETIME)
+            ->defaultSort(sort: Sort::fromExpression(expression: '-created_at,-id'));
+
+        /** @And a request carrying an opaque token wrapping those values */
+        $query = Query::from(parameters: ['page' => ['cursor' => Token::fromKeys(keys: $keys)->toString()]]);
+
+        try {
+            /** @When building the criteria from that request */
+            Criteria::fromQuery(schema: $schema, request: $query);
+        } catch (CursorIsInvalid $invalid) {
+            /** @Then the failure carries the rejected cursor key and the kind it must match */
+            self::assertSame($field, $invalid->field());
+            self::assertSame($valueKind, $invalid->valueKind());
+        }
+    }
+
     #[DataProvider('untypedCursorValues')]
     public function testFromQueryWhenCursorValueIsNeitherTextNorIntegerThenThrowsCursorIsInvalid(bool|float $key): void
     {
@@ -432,6 +498,27 @@ final class CriteriaTest extends TestCase
         return [
             'Boolean value'  => ['key' => true],
             'Floating value' => ['key' => 1.5]
+        ];
+    }
+
+    public static function cursorKeyKindMismatches(): array
+    {
+        return [
+            'UUID identifier'    => [
+                'keys'      => ['2026-01-15T10:30:00Z', 'not-a-uuid'],
+                'field'     => 'id',
+                'valueKind' => ValueKind::UUID
+            ],
+            'Malformed datetime' => [
+                'keys'      => ['garbage', '0b6f4a52-2c1d-4f7e-9a3b-5d8e1c2f4a6b'],
+                'field'     => 'created_at',
+                'valueKind' => ValueKind::DATETIME
+            ],
+            'Datetime too early' => [
+                'keys'      => ['0000-12-31T23:59:59Z', '0b6f4a52-2c1d-4f7e-9a3b-5d8e1c2f4a6b'],
+                'field'     => 'created_at',
+                'valueKind' => ValueKind::DATETIME
+            ]
         ];
     }
 }

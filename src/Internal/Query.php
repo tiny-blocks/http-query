@@ -49,7 +49,7 @@ final readonly class Query
             pageNumber: $number->toString() === '' ? 1 : $number->toInteger(),
             comparisons: $schema->comparisonsFor(filter: $filter, expression: $expression),
             cursorToken: $cursor->toString(),
-            submittedSort: $submittedSort
+            submittedSort: $schema->echoedSortFor(sort: $submittedSort)
         );
     }
 
