@@ -178,16 +178,19 @@ every accepted value to `int` without overflow. Leading zeros remain accepted.
 
 A `DATETIME` is checked against the calendar and the clock, not only its shape:
 
-| Part     | Accepted                                                                                        |
-|----------|-------------------------------------------------------------------------------------------------|
-| Date     | A day that exists in the calendar, from `0001-01-01` to `9999-12-31` (`2026-02-30` is refused). |
-| Time     | An hour from `00` to `23`, a minute and a second from `00` to `59`.                             |
-| Fraction | Optional, from one to nine digits.                                                              |
-| Offset   | Optional, `Z` or `±HH:MM` with the hours from `00` to `23` and the minutes from `00` to `59`.   |
-| Instant  | Shifted to UTC, between `0001-01-01T00:00:00Z` and `9999-12-31T23:59:59.999999999Z`.            |
+| Part      | Accepted                                                                                        |
+|-----------|-------------------------------------------------------------------------------------------------|
+| Date      | A day that exists in the calendar, from `0001-01-01` to `9999-12-31` (`2026-02-30` is refused). |
+| Separator | `T` or a single space (RFC 3339), so the stored SQL form `2026-09-14 09:00:00.000000` matches.  |
+| Time      | An hour from `00` to `23`, a minute and a second from `00` to `59`.                             |
+| Fraction  | Optional, from one to nine digits.                                                              |
+| Offset    | Optional, `Z` or `±HH:MM` with the hours from `00` to `23` and the minutes from `00` to `59`.   |
+| Instant   | Shifted to UTC, between `0001-01-01T00:00:00Z` and `9999-12-31T23:59:59.999999999Z`.            |
 
 A date-time without an offset is read as UTC. So `9999-12-31T23:59:59Z` matches, while `9999-12-31T22:00:00-05:00`
-does not, because in UTC it falls in the year 10000.
+does not, because in UTC it falls in the year 10000. The space form follows the same rules, and only one separator is
+accepted, so `2026-09-14  09:00:00` (two spaces) and `2026-09-1409:00:00` (none) are refused. In a filter, a space ends
+an unquoted value, so a client quotes the space form: `created_at=ge="2026-09-14 09:00:00"`.
 
 ### Sorting
 
@@ -418,8 +421,9 @@ $schema = Schema::create()
 
 A field without a declared kind is not checked, and an absent cursor or a null value carries no key, so it always
 passes. The kind describes the value as the cursor carries it, which is the form read from the source rows, not the
-form a client sends in a filter. A `ValueKind::DATETIME` key therefore needs ISO-8601 values in the rows (or a
-`keysOf` that emits them), since a raw SQL timestamp such as `2026-01-15 10:30:00.000000` does not match it.
+form a client sends in a filter. A `ValueKind::DATETIME` key matches the stored SQL form as the rows hold it, such as
+`2026-01-15 10:30:00.000000`, as well as `2026-01-15T10:30:00Z`, so cursors already handed out with either form stay
+valid once the key is declared.
 
 A value that breaks its declared kind raises `CursorIsInvalid` carrying the rejected cursor key and the kind it must
 match: `field()` returns the cursor key and `valueKind()` the kind, so a consumer maps one case differently without

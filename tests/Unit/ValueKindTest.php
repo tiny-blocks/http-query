@@ -110,7 +110,21 @@ final class ValueKindTest extends TestCase
             'Latest instant behind'       => ['kind' => ValueKind::DATETIME, 'value' => '9999-12-31T18:59:59-05:00'],
             'Latest instant half behind'  => ['kind' => ValueKind::DATETIME, 'value' => '9999-12-31T23:29:00-00:30'],
             'Latest instant zero offset'  => ['kind' => ValueKind::DATETIME, 'value' => '9999-12-31T23:59:59-00:00'],
-            'Latest date ahead of UTC'    => ['kind' => ValueKind::DATETIME, 'value' => '9999-12-31T23:59:59+05:00']
+            'Latest date ahead of UTC'    => ['kind' => ValueKind::DATETIME, 'value' => '9999-12-31T23:59:59+05:00'],
+            'Latest instant microseconds' => [
+                'kind'  => ValueKind::DATETIME,
+                'value' => '9999-12-31T23:59:59.999999Z'
+            ],
+            'Date-time microseconds'      => ['kind' => ValueKind::DATETIME, 'value' => '2026-09-14T09:00:00.000000'],
+            'Space separator'             => ['kind' => ValueKind::DATETIME, 'value' => '2026-09-14 09:00:00'],
+            'Space separator stored form' => ['kind' => ValueKind::DATETIME, 'value' => '2026-09-14 09:00:00.000000'],
+            'Space separator with zone'   => ['kind' => ValueKind::DATETIME, 'value' => '2026-09-14 09:00:00Z'],
+            'Space separator offset'      => ['kind' => ValueKind::DATETIME, 'value' => '2026-09-14 09:00:00-03:00'],
+            'Space earliest instant'      => ['kind' => ValueKind::DATETIME, 'value' => '0001-01-01 00:00:00Z'],
+            'Space latest instant'        => [
+                'kind'  => ValueKind::DATETIME,
+                'value' => '9999-12-31 23:59:59.999999Z'
+            ]
         ];
     }
 
@@ -184,7 +198,33 @@ final class ValueKindTest extends TestCase
             'Before earliest instant'      => ['kind' => ValueKind::DATETIME, 'value' => '0001-01-01T00:59:00+01:00'],
             'Before earliest half ahead'   => ['kind' => ValueKind::DATETIME, 'value' => '0001-01-01T00:29:59+00:30'],
             'After latest instant'         => ['kind' => ValueKind::DATETIME, 'value' => '9999-12-31T22:00:00-05:00'],
-            'After latest half behind'     => ['kind' => ValueKind::DATETIME, 'value' => '9999-12-31T23:30:00-00:30']
+            'After latest half behind'     => ['kind' => ValueKind::DATETIME, 'value' => '9999-12-31T23:30:00-00:30'],
+            'After latest far behind'      => ['kind' => ValueKind::DATETIME, 'value' => '9999-12-31T23:59:59-14:00'],
+            'Year zero microseconds'       => [
+                'kind'  => ValueKind::DATETIME,
+                'value' => '0000-12-31T23:59:59.999999Z'
+            ],
+            'After latest seven digits'    => [
+                'kind'  => ValueKind::DATETIME,
+                'value' => '9999-12-31T10:00:00.1234567-14:00'
+            ],
+            'Space after latest'           => ['kind' => ValueKind::DATETIME, 'value' => '9999-12-31 23:59:59-14:00'],
+            'Space year zero'              => [
+                'kind'  => ValueKind::DATETIME,
+                'value' => '0000-12-31 23:59:59.999999Z'
+            ],
+            'Space after latest fraction'  => [
+                'kind'  => ValueKind::DATETIME,
+                'value' => '9999-12-31 10:00:00.1234567-14:00'
+            ],
+            'Space hour twenty-four'       => ['kind' => ValueKind::DATETIME, 'value' => '2026-05-27 24:00:00'],
+            'Two space separators'         => ['kind' => ValueKind::DATETIME, 'value' => '2026-09-14  09:00:00'],
+            'Missing separator'            => ['kind' => ValueKind::DATETIME, 'value' => '2026-09-1409:00:00'],
+            'Tab separator'                => ['kind' => ValueKind::DATETIME, 'value' => "2026-09-14\t09:00:00"],
+            'Lowercase separator'          => ['kind' => ValueKind::DATETIME, 'value' => '2026-09-14t09:00:00Z'],
+            'Underscore separator'         => ['kind' => ValueKind::DATETIME, 'value' => '2026-09-14_09:00:00'],
+            'Date trailing space'          => ['kind' => ValueKind::DATETIME, 'value' => '2026-09-14 '],
+            'Separator without time'       => ['kind' => ValueKind::DATETIME, 'value' => '2026-09-14T']
         ];
     }
 }
