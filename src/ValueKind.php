@@ -15,7 +15,9 @@ use TinyBlocks\HttpQuery\Internal\Iso8601;
  * sequence of digits that fits in an integer, and a <code>DATETIME</code> is an ISO-8601 date or
  * date-time that exists in the calendar, whose instant in UTC falls between years 0001 and 9999.</p>
  *
- * <p>No kind accepts a trailing line break. A date-time carries an hour from 00 to 23, a minute and
+ * <p>No kind accepts a trailing line break. A date-time separates the date from the time with a
+ * <code>T</code> or a single space (the RFC 3339 form, so the SQL stored form
+ * <code>2026-09-14 09:00:00.000000</code> matches), and carries an hour from 00 to 23, a minute and
  * a second from 00 to 59, an optional fraction of up to nine digits, and an optional <code>Z</code>
  * or <code>±HH:MM</code> offset whose hours run from 00 to 23 and whose minutes run from 00 to 59.</p>
  */

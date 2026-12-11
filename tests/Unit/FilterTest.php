@@ -474,6 +474,29 @@ final class FilterTest extends TestCase
         Criteria::fromQuery(schema: $this->schema, request: $query);
     }
 
+    public function testFromQueryWhenSpaceSeparatedDateTimeIsQuotedThenComparisonKeepsTheSpace(): void
+    {
+        /** @Given a schema allowing a date-time field under the greater-than operator */
+        $schema = Schema::create()->filterable(
+            field: 'created_at',
+            operators: [Operator::GREATER_THAN],
+            valueKind: ValueKind::DATETIME
+        );
+
+        /** @And a query carrying a quoted date-time in the stored SQL form, with a space before the time */
+        $query = Query::from(parameters: ['filter' => 'created_at=gt="2026-09-14 09:00:00.000000"']);
+
+        /** @When reading the validated comparisons */
+        $comparisons = Criteria::fromQuery(schema: $schema, request: $query)->comparisons();
+
+        /** @Then the only comparison carries the date-time value as sent */
+        self::assertEquals([Comparison::of(
+            field: 'created_at',
+            values: ['2026-09-14 09:00:00.000000'],
+            operator: Operator::GREATER_THAN
+        )], $comparisons);
+    }
+
     public function testFromQueryWhenFilterNestedBeyondTheMaximumDepthThenThrowsFilterExpressionIsInvalid(): void
     {
         /** @Given a filter template wrapping a comparison in placeholders */

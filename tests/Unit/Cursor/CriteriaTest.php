@@ -457,6 +457,32 @@ final class CriteriaTest extends TestCase
         Criteria::fromQuery(schema: $schema, request: Query::from(parameters: ['page' => ['cursor' => $token]]));
     }
 
+    public function testFromQueryWhenStoredTimestampCursorValueFitsDatetimeKindThenKeysetCarriesIt(): void
+    {
+        /** @Given an opaque token whose creation timestamp is in the stored SQL form, with a space before the time */
+        $token = Token::fromKeys(
+            keys: ['2026-09-14 09:00:00.000000', '01900000-0000-7099-8000-000000000001']
+        )->toString();
+
+        /** @And a schema declaring the timestamp cursor key as a date-time and the identifier as a UUID */
+        $schema = Schema::create()
+            ->cursorKey(field: 'id', valueKind: ValueKind::UUID)
+            ->cursorKey(field: 'created_at', valueKind: ValueKind::DATETIME)
+            ->defaultSort(sort: Sort::fromExpression(expression: '-created_at,-id'));
+
+        /** @When building the keyset view from a request carrying that cursor */
+        $keyset = Criteria::fromQuery(
+            schema: $schema,
+            request: Query::from(parameters: ['page' => ['cursor' => $token]])
+        )->keyset();
+
+        /** @Then the keyset carries the stored timestamp as decoded */
+        self::assertSame(
+            ['created_at' => '2026-09-14 09:00:00.000000', 'id' => '01900000-0000-7099-8000-000000000001'],
+            $keyset->cursor()
+        );
+    }
+
     public function testFromQueryWhenTieBreakerCursorValueBreaksDeclaredKindThenThrowsCursorIsInvalid(): void
     {
         /** @Given an opaque token whose identifier value is not a UUID */
