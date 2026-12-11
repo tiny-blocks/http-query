@@ -421,6 +421,38 @@ passes. The kind describes the value as the cursor carries it, which is the form
 form a client sends in a filter. A `ValueKind::DATETIME` key therefore needs ISO-8601 values in the rows (or a
 `keysOf` that emits them), since a raw SQL timestamp such as `2026-01-15 10:30:00.000000` does not match it.
 
+A value that breaks its declared kind raises `CursorIsInvalid` carrying the rejected cursor key and the kind it must
+match: `field()` returns the cursor key and `valueKind()` the kind, so a consumer maps one case differently without
+reading the message, which stays `Cursor token does not match the <kind> kind for cursor key <field>.`. Both accessors
+return `null` when the token fails for another reason, such as a token that cannot be decoded. A `ValueKind::DATETIME`
+value outside the years 0001 to 9999, or one that is not a date-time at all, is rejected this way.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use Psr\Http\Message\ServerRequestInterface;
+use TinyBlocks\HttpQuery\Cursor\Criteria;
+use TinyBlocks\HttpQuery\Exceptions\CursorIsInvalid;
+use TinyBlocks\HttpQuery\Schema;
+use TinyBlocks\HttpQuery\ValueKind;
+
+$schema = Schema::create()
+    ->sortable(fields: ['created_at'])
+    ->cursorKey(field: 'id', valueKind: ValueKind::UUID)
+    ->cursorKey(field: 'created_at', valueKind: ValueKind::DATETIME)
+    ->tieBreaker(field: 'id');
+
+try {
+    /** @var ServerRequestInterface $request */
+    $criteria = Criteria::fromQuery(schema: $schema, request: $request);
+} catch (CursorIsInvalid $invalid) {
+    $invalid->field();                             # 'created_at', or null when the token is not decodable.
+    $invalid->valueKind() === ValueKind::DATETIME; # true for a forged or out-of-range timestamp.
+}
+```
+
 ### Building the store query
 
 The library decides what to fetch and hands the consumer typed SQL fragments to apply against its own store. It builds
