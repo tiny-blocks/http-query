@@ -25,8 +25,8 @@ use TinyBlocks\HttpQuery\Internal\TieBreaker;
  *
  * <p>It declares the filterable fields with their permitted operators, values, and kinds, the
  * client-sortable fields, the kind each cursor key value must match, the sort applied when the
- * client sends none, the unique field completing every effective sort, the page-size bounds, and
- * the other query parameters every navigation URI preserves.
+ * client sends none, the unique field completing every effective sort and whether the navigation
+ * links echo it, the page-size bounds, and the other query parameters every navigation URI preserves.
  * The query parameter names follow JSON:API and are fixed: <code>filter</code>, <code>sort</code>,
  * and the <code>page</code> family. The default page size is 20 and the maximum is 100.</p>
  */
@@ -41,6 +41,7 @@ final readonly class Schema
         private TieBreaker $tieBreaker,
         private int $defaultPerPage,
         private array $sortableFields,
+        private bool $echoesTieBreaker,
         private bool $allowsDisjunction
     ) {
         if ($maxPerPage < 1) {
@@ -88,6 +89,7 @@ final readonly class Schema
             tieBreaker: TieBreaker::none(),
             defaultPerPage: 20,
             sortableFields: [],
+            echoesTieBreaker: false,
             allowsDisjunction: false
         );
     }
@@ -131,6 +133,7 @@ final readonly class Schema
             tieBreaker: $this->tieBreaker,
             defaultPerPage: $this->defaultPerPage,
             sortableFields: $fields,
+            echoesTieBreaker: $this->echoesTieBreaker,
             allowsDisjunction: $this->allowsDisjunction
         );
     }
@@ -175,6 +178,7 @@ final readonly class Schema
             tieBreaker: $this->tieBreaker,
             defaultPerPage: $this->defaultPerPage,
             sortableFields: $this->sortableFields,
+            echoesTieBreaker: $this->echoesTieBreaker,
             allowsDisjunction: $this->allowsDisjunction
         );
     }
@@ -208,6 +212,7 @@ final readonly class Schema
             tieBreaker: $this->tieBreaker,
             defaultPerPage: $this->defaultPerPage,
             sortableFields: $this->sortableFields,
+            echoesTieBreaker: $this->echoesTieBreaker,
             allowsDisjunction: $this->allowsDisjunction
         );
     }
@@ -230,6 +235,7 @@ final readonly class Schema
             tieBreaker: $this->tieBreaker,
             defaultPerPage: $this->defaultPerPage,
             sortableFields: $this->sortableFields,
+            echoesTieBreaker: $this->echoesTieBreaker,
             allowsDisjunction: $this->allowsDisjunction
         );
     }
@@ -260,6 +266,7 @@ final readonly class Schema
             tieBreaker: $this->tieBreaker,
             defaultPerPage: $this->defaultPerPage,
             sortableFields: $this->sortableFields,
+            echoesTieBreaker: $this->echoesTieBreaker,
             allowsDisjunction: $this->allowsDisjunction
         );
     }
@@ -272,7 +279,7 @@ final readonly class Schema
      * by the field, the field is appended in the direction of the last order. An effective sort that
      * already orders by the field is left unchanged, and an empty one becomes the field alone, ascending.
      * The client may order by the field without it being declared sortable. The submitted sort echoed in
-     * the navigation links stays as the client sent it.</p>
+     * the navigation links stays as the client sent it, unless <code>echoTieBreaker</code> is declared.</p>
      *
      * @param string $field The unique field that completes every effective sort.
      * @return Schema A copy carrying the tie-breaker field.
@@ -289,6 +296,7 @@ final readonly class Schema
             tieBreaker: TieBreaker::from(field: $field),
             defaultPerPage: $this->defaultPerPage,
             sortableFields: $this->sortableFields,
+            echoesTieBreaker: $this->echoesTieBreaker,
             allowsDisjunction: $this->allowsDisjunction
         );
     }
@@ -310,6 +318,7 @@ final readonly class Schema
             tieBreaker: $this->tieBreaker,
             defaultPerPage: $this->defaultPerPage,
             sortableFields: $this->sortableFields,
+            echoesTieBreaker: $this->echoesTieBreaker,
             allowsDisjunction: $this->allowsDisjunction
         );
     }
@@ -343,6 +352,22 @@ final readonly class Schema
     public function preservedFor(array $parameters): PreservedParameters
     {
         return PreservedParameters::from(parameters: array_intersect_key($parameters, $this->preserved));
+    }
+
+    /**
+     * Returns the sort echoed in every navigation link, the submitted sort completed when the tie-breaker is echoed.
+     *
+     * <p>By default the links echo the sort exactly as the client sent it. When the schema echoes the
+     * tie-breaker, a submitted sort that does not order by the tie-breaker field is completed by it, in
+     * the direction of the last order, so the links carry the effective sort. A request carrying no sort
+     * is echoed with no sort either way.</p>
+     *
+     * @param Sort $sort The incoming sort parsed from the request.
+     * @return Sort The sort every navigation link carries.
+     */
+    public function echoedSortFor(Sort $sort): Sort
+    {
+        return $this->echoesTieBreaker && !$sort->isEmpty() ? $this->tieBreaker->complete(sort: $sort) : $sort;
     }
 
     /**
@@ -392,6 +417,35 @@ final readonly class Schema
             tieBreaker: $this->tieBreaker,
             defaultPerPage: $defaultPerPage,
             sortableFields: $this->sortableFields,
+            echoesTieBreaker: $this->echoesTieBreaker,
+            allowsDisjunction: $this->allowsDisjunction
+        );
+    }
+
+    /**
+     * Returns a copy of the Schema whose navigation links echo the submitted sort completed by the tie-breaker.
+     *
+     * <p>By default the links echo the sort exactly as the client sent it, while the effective sort gains
+     * the tie-breaker. Once echoed, a submitted sort that does not order by the tie-breaker field reaches
+     * every navigation link completed by it, the self link included, so the links carry the same order the
+     * store applies. A request carrying no sort still renders links without one. Without a declared
+     * tie-breaker the echoed sort is the submitted sort, and the declaration order of the two does not
+     * matter.</p>
+     *
+     * @return Schema A copy whose navigation links echo the submitted sort completed by the tie-breaker.
+     */
+    public function echoTieBreaker(): Schema
+    {
+        return new Schema(
+            allowed: $this->allowed,
+            byDefault: $this->byDefault,
+            preserved: $this->preserved,
+            cursorKeys: $this->cursorKeys,
+            maxPerPage: $this->maxPerPage,
+            tieBreaker: $this->tieBreaker,
+            defaultPerPage: $this->defaultPerPage,
+            sortableFields: $this->sortableFields,
+            echoesTieBreaker: true,
             allowsDisjunction: $this->allowsDisjunction
         );
     }
@@ -412,6 +466,7 @@ final readonly class Schema
             tieBreaker: $this->tieBreaker,
             defaultPerPage: $this->defaultPerPage,
             sortableFields: $this->sortableFields,
+            echoesTieBreaker: $this->echoesTieBreaker,
             allowsDisjunction: true
         );
     }

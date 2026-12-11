@@ -52,7 +52,8 @@ parameters, validate them against the schema, and expose the same `comparisons()
 and, optionally, the permitted values and the `ValueKind` every value must match. `sortable` declares the fields the
 client may sort by. `cursorKey` declares the `ValueKind` every cursor value of a field must match (see
 [Cursor pagination](#cursor-pagination)). `defaultSort` declares the sort applied when the client sends none.
-`tieBreaker` declares the unique field that completes every effective sort (see [Sorting](#sorting)).
+`tieBreaker` declares the unique field that completes every effective sort, and `echoTieBreaker` makes the navigation
+links carry it too (see [Sorting](#sorting)).
 `maxPerPage` and `defaultPerPage` bound the page size. The query parameter names follow JSON:API and are fixed:
 `filter`, `sort`, and the `page` family.
 
@@ -228,8 +229,8 @@ declares that field once on the schema, and the effective sort is then completed
 | empty (no client and no default sort)  | `id`, ascending                                |
 
 The client may order by the tie-breaker field without it being declared `sortable`. Every other field still needs
-`sortable`. Only the effective sort, and therefore the cursor keys, gains the field: the `sort` echoed in the navigation
-links stays exactly as the client sent it. With a tie-breaker declared, the effective sort is never empty, so
+`sortable`. Only the effective sort, and therefore the cursor keys, gains the field: by default the `sort` echoed in the
+navigation links stays exactly as the client sent it. With a tie-breaker declared, the effective sort is never empty, so
 `Cursor\Criteria::keyset` never raises `SortIsRequired`.
 
 ```php
@@ -251,6 +252,33 @@ $schema = Schema::create()
 The field follows the sort expression grammar of a single ascending field, so an empty field, a field starting with a
 minus, or a field carrying reserved characters raises `SortExpressionIsInvalid` when it is declared. A `cursorKey`
 declared for the tie-breaker field still checks every incoming cursor value of it.
+
+When the links must carry the order the store applies, `echoTieBreaker` opts in to echoing the submitted sort completed
+by the tie-breaker. Every navigation link, the `self` link included, then carries the completed sort, for an offset page
+and for a cursor page alike. A request carrying no sort still renders links without one, and a submitted sort that
+already orders by the tie-breaker field is echoed unchanged. Without the option the links keep the sort exactly as sent.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\HttpQuery\Schema;
+use TinyBlocks\HttpQuery\Sort;
+use TinyBlocks\HttpQuery\ValueKind;
+
+$schema = Schema::create()
+    ->sortable(fields: ['created_at'])
+    ->cursorKey(field: 'id', valueKind: ValueKind::UUID)
+    ->cursorKey(field: 'created_at', valueKind: ValueKind::DATETIME)
+    ->tieBreaker(field: 'id')
+    ->defaultSort(sort: Sort::fromExpression(expression: '-created_at,-id'))
+    ->echoTieBreaker();
+
+# GET /v1/clients?sort=created_at      ->  links.self: /v1/clients?sort=created_at,id&page[size]=20
+# GET /v1/clients?sort=created_at,-id  ->  links.self: /v1/clients?sort=created_at,-id&page[size]=20
+# GET /v1/clients                      ->  links.self: /v1/clients?page[size]=20
+```
 
 ### Offset pagination
 

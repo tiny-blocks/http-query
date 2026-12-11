@@ -11,6 +11,8 @@ use TinyBlocks\HttpQuery\Cursor\Token;
 use TinyBlocks\HttpQuery\Offset\Criteria as OffsetCriteria;
 use TinyBlocks\HttpQuery\Operator;
 use TinyBlocks\HttpQuery\Schema;
+use TinyBlocks\HttpQuery\Sort;
+use TinyBlocks\HttpQuery\ValueKind;
 
 final class EndToEndTest extends TestCase
 {
@@ -139,6 +141,95 @@ final class EndToEndTest extends TestCase
             sprintf($template, $base, 4, 'next'),
             sprintf($template, $base, 24, 'last')
         ]), $header);
+    }
+
+    public function testPipelineWhenTieBreakerEchoedThenCursorLinksCarryTheCompletedSort(): void
+    {
+        /** @Given the query contract of the clients endpoint, echoing the identifier tie-breaker in its links */
+        $schema = Schema::create()
+            ->sortable(fields: ['created_at'])
+            ->cursorKey(field: 'id', valueKind: ValueKind::UUID)
+            ->cursorKey(field: 'created_at', valueKind: ValueKind::DATETIME)
+            ->tieBreaker(field: 'id')
+            ->defaultSort(sort: Sort::fromExpression(expression: '-created_at,-id'))
+            ->echoTieBreaker();
+
+        /** @And query parameters carrying a sort lacking the identifier and a page size of one */
+        $query = Query::from(parameters: ['sort' => 'created_at', 'page' => ['size' => '1']]);
+
+        /** @And the base URI carrying the sort completed by the identifier */
+        $base = '/v1/clients?sort=created_at,id';
+
+        /** @And the self link template */
+        $selfTemplate = '%s&page[size]=1';
+
+        /** @And the next link template rendered per cursor */
+        $nextTemplate = '%s&page[cursor]=%s&page[size]=1';
+
+        /** @When rendering the cursor page built through the keyset view as a JSON:API response */
+        $response = CursorCriteria::fromQuery(schema: $schema, request: $query)
+            ->keyset()
+            ->page(items: [
+                ['created_at' => '2026-01-15T10:30:00Z', 'id' => '0b6f4a52-2c1d-4f7e-9a3b-5d8e1c2f4a6b'],
+                ['created_at' => '2026-01-15T10:30:00Z', 'id' => '1c7a5b63-3d2e-4a8f-8b4c-6e9f2d3a5b7c']
+            ])
+            ->toResponse(baseUri: '/v1/clients');
+
+        /** @Then every link carries the sort completed by the identifier, as the next cursor is keyed */
+        self::assertSame([
+            'data'  => [['created_at' => '2026-01-15T10:30:00Z', 'id' => '0b6f4a52-2c1d-4f7e-9a3b-5d8e1c2f4a6b']],
+            'meta'  => [
+                'per_page' => 1,
+                'has_next' => true
+            ],
+            'links' => [
+                'self' => sprintf($selfTemplate, $base),
+                'next' => sprintf(
+                    $nextTemplate,
+                    $base,
+                    Token::fromKeys(keys: ['2026-01-15T10:30:00Z', '0b6f4a52-2c1d-4f7e-9a3b-5d8e1c2f4a6b'])->toString()
+                )
+            ]
+        ], json_decode($response->getBody()->getContents(), true));
+    }
+
+    public function testPipelineWhenTieBreakerEchoedThenOffsetLinksCarryTheCompletedSort(): void
+    {
+        /** @Given the query contract of the orders endpoint, echoing the identifier tie-breaker in its links */
+        $schema = Schema::create()->sortable(fields: ['created_at'])->tieBreaker(field: 'id')->echoTieBreaker();
+
+        /** @And query parameters carrying a sort lacking the identifier and a page size of one */
+        $query = Query::from(parameters: ['sort' => '-created_at', 'page' => ['size' => '1']]);
+
+        /** @And the base URI carrying the sort completed by the identifier in its descending direction */
+        $base = '/v1/orders?sort=-created_at,-id';
+
+        /** @And the navigation link template rendered per page number */
+        $template = '%s&page[number]=%d&page[size]=1';
+
+        /** @When rendering the first page of a two-element result as a JSON:API response */
+        $response = OffsetCriteria::fromQuery(schema: $schema, request: $query)
+            ->page(items: ['a'], total: 2)
+            ->toResponse(baseUri: '/v1/orders');
+
+        /** @Then every navigation link carries the sort completed by the identifier */
+        self::assertSame([
+            'data'  => ['a'],
+            'meta'  => [
+                'total'        => 2,
+                'per_page'     => 1,
+                'total_pages'  => 2,
+                'current_page' => 1,
+                'has_next'     => true,
+                'has_previous' => false
+            ],
+            'links' => [
+                'self'  => sprintf($template, $base, 1),
+                'first' => sprintf($template, $base, 1),
+                'next'  => sprintf($template, $base, 2),
+                'last'  => sprintf($template, $base, 2)
+            ]
+        ], json_decode($response->getBody()->getContents(), true));
     }
 
     public function testPipelineWhenRequestCarriesUndeclaredParametersThenLinksLeaveThemOut(): void

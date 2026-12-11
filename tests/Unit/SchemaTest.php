@@ -56,6 +56,21 @@ final class SchemaTest extends TestCase
         self::assertSame(5, $actual);
     }
 
+    public function testEchoedSortForWhenNoSortSubmittedThenStaysEmpty(): void
+    {
+        /** @Given a schema completed by the identifier and echoing it in the navigation links */
+        $schema = Schema::create()
+            ->tieBreaker(field: 'id')
+            ->echoTieBreaker()
+            ->defaultSort(sort: Sort::fromExpression(expression: '-created_at'));
+
+        /** @When resolving the sort echoed for a request carrying no sort */
+        $sort = $schema->echoedSortFor(sort: Sort::fromExpression(expression: ''));
+
+        /** @Then the echoed sort stays empty, so the links carry no sort */
+        self::assertTrue($sort->isEmpty());
+    }
+
     public function testBoundsWhenBothAtMinimumThenAcceptsTheMinimumSize(): void
     {
         /** @Given a schema with the default and maximum page sizes lowered to the minimum */
@@ -198,6 +213,18 @@ final class SchemaTest extends TestCase
         $schema->defaultPerPage(defaultPerPage: 0);
     }
 
+    #[DataProvider('echoedTieBreakerCopies')]
+    public function testEchoTieBreakerWhenDeclaredBeforeAnotherCopyThenTheCopyKeepsIt(Schema $schema): void
+    {
+        /** @Given a schema copy derived after the tie-breaker was declared echoed */
+
+        /** @When resolving the sort echoed for a client sort by name */
+        $sort = $schema->echoedSortFor(sort: Sort::fromExpression(expression: 'name'));
+
+        /** @Then the copy still echoes the identifier completing the client sort */
+        self::assertSame('name,id', $sort->toExpression());
+    }
+
     #[DataProvider('invalidTieBreakers')]
     public function testTieBreakerWhenFieldIsInvalidThenThrowsSortExpressionIsInvalid(string $field): void
     {
@@ -211,6 +238,33 @@ final class SchemaTest extends TestCase
 
         /** @When declaring it as the field that completes every effective sort */
         Schema::create()->tieBreaker(field: $field);
+    }
+
+    public function testEchoedSortForWhenTieBreakerEchoedThenCompletesTheSubmittedSort(): void
+    {
+        /** @Given a schema allowing the client to sort by creation date, echoing the identifier tie-breaker */
+        $schema = Schema::create()->sortable(fields: ['created_at'])->tieBreaker(field: 'id')->echoTieBreaker();
+
+        /** @When resolving the sort echoed for a client sort lacking the identifier */
+        $sort = $schema->echoedSortFor(sort: Sort::fromExpression(expression: '-created_at'));
+
+        /** @Then the echoed sort is completed by the identifier in the last order direction */
+        self::assertSame('-created_at,-id', $sort->toExpression());
+    }
+
+    public function testEchoedSortForWhenTieBreakerNotEchoedThenReturnsTheSubmittedSort(): void
+    {
+        /** @Given a schema allowing the client to sort by creation date, completed by the identifier */
+        $schema = Schema::create()->sortable(fields: ['created_at'])->tieBreaker(field: 'id');
+
+        /** @And a client sort lacking the identifier */
+        $submitted = Sort::fromExpression(expression: 'created_at');
+
+        /** @When resolving the sort echoed for that client sort */
+        $sort = $schema->echoedSortFor(sort: $submitted);
+
+        /** @Then the echoed sort is the client sort exactly as sent */
+        self::assertSame($submitted, $sort);
     }
 
     public function testSortForWhenNoClientSortThenTheTieBreakerCompletesTheDefaultSort(): void
@@ -342,6 +396,22 @@ final class SchemaTest extends TestCase
             'Tie-breaker last'      => ['expression' => 'name,-id', 'expected' => 'name,-id'],
             'Ascending last order'  => ['expression' => '-created_at,name', 'expected' => '-created_at,name,id'],
             'Descending last order' => ['expression' => 'name,-created_at', 'expected' => 'name,-created_at,-id']
+        ];
+    }
+
+    public static function echoedTieBreakerCopies(): array
+    {
+        $schema = Schema::create()->sortable(fields: ['name'])->echoTieBreaker()->tieBreaker(field: 'id');
+
+        return [
+            'Cursor key'        => ['schema' => $schema->cursorKey(field: 'id', valueKind: ValueKind::UUID)],
+            'Preserving'        => ['schema' => $schema->preserving(parameters: ['from'])],
+            'Disjunction'       => ['schema' => $schema->allowDisjunction()],
+            'Default sort'      => ['schema' => $schema->defaultSort(sort: Sort::fromExpression(expression: 'name'))],
+            'Sortable fields'   => ['schema' => $schema->sortable(fields: ['name'])],
+            'Filterable field'  => ['schema' => $schema->filterable(field: 'status', operators: [Operator::EQUAL])],
+            'Maximum page size' => ['schema' => $schema->maxPerPage(maxPerPage: 50)],
+            'Default page size' => ['schema' => $schema->defaultPerPage(defaultPerPage: 10)]
         ];
     }
 }
