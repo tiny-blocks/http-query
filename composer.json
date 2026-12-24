@@ -27,7 +27,8 @@
     "require": {
         "php": "^8.5",
         "tiny-blocks/collection": "^2.6",
-        "tiny-blocks/http": "^8.1"
+        "tiny-blocks/http": "^8.1",
+        "tiny-blocks/time": "^2.7"
     },
     "require-dev": {
         "ergebnis/composer-normalize": "^2.59",
