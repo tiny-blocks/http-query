@@ -10,6 +10,7 @@
     + [Sorting](#sorting)
     + [Offset pagination](#offset-pagination)
     + [Cursor pagination](#cursor-pagination)
+    + [Polling a change feed](#polling-a-change-feed)
     + [Building the store query](#building-the-store-query)
     + [Rendering navigation links](#rendering-navigation-links)
     + [Preserving other query parameters](#preserving-other-query-parameters)
@@ -456,6 +457,101 @@ try {
     $invalid->valueKind() === ValueKind::DATETIME; # true for a forged or out-of-range timestamp.
 }
 ```
+
+### Polling a change feed
+
+A change feed lists the rows of a collection ordered by the moment they last changed and then by identifier, and a
+consumer polls it with the cursor of its previous poll. A page of a listing ends with no next cursor, while a feed never
+ends, so every poll must return a cursor. That cursor cannot be simply the last row either. A row is stamped before its
+transaction commits, so it can become visible after a later row was already read, and a consumer waiting at the last row
+would never receive it.
+
+`Cursor\ChangeFeed` returns the cursor of the next poll. It is configured with the overlap, a `Duration` from
+[tiny-blocks/time](https://github.com/tiny-blocks/time), and with an identifier ordered before every identifier of the
+feed. The overlap start is the moment of the read minus the overlap.
+
+| Page read                                              | The next poll continues                     |
+|--------------------------------------------------------|---------------------------------------------|
+| Full                                                   | After its last row.                         |
+| Partial, its last row changed before the overlap start | After its last row.                         |
+| Partial, its last row changed at or after it           | At the overlap start, that moment included. |
+| Empty                                                  | At the overlap start, that moment included. |
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\HttpQuery\Cursor\ChangeFeed;
+use TinyBlocks\HttpQuery\Limit;
+use TinyBlocks\Time\Duration;
+use TinyBlocks\Time\Instant;
+
+$changeFeed = ChangeFeed::from(
+    overlap: Duration::fromMinutes(minutes: 2),
+    lowestId: '00000000-0000-0000-0000-000000000000'
+);
+
+# Take the moment before the rows are read, from the clock that stamps them when possible.
+$readAt = Instant::fromString(value: '2026-01-15T10:32:00+00:00');
+
+# The rows the store returned, ordered by changed_at and id, both ascending.
+$rows = [
+    ['id' => '0198b2f4-1c3a-7d10-8a4e-3f2b5c6d7e01', 'changed_at' => '2026-01-15 10:29:00.000000'],
+    ['id' => '0198b2f4-1c3a-7d10-8a4e-3f2b5c6d7e02', 'changed_at' => '2026-01-15 10:31:30.000000']
+];
+
+$cursor = $changeFeed->cursorAfter(
+    items: $rows,
+    limit: Limit::of(size: 100),
+    keysOf: static fn(array $row): array => [$row['changed_at'], $row['id']],
+    readAt: $readAt
+);
+
+$cursor->toArray();  # ['2026-01-15 10:30:00.000000', '00000000-0000-0000-0000-000000000000']
+$cursor->toString(); # The opaque token to return with the rows.
+```
+
+The returned `Token` carries the moment of the change and the identifier, in this order. The keys of a row are kept as
+`keysOf` returns them, and the overlap start is written as `Y-m-d H:i:s.u` in UTC. The token comes back like any other
+cursor, so an endpoint whose default sort is `changed_at,id` reads it through `Criteria::fromQuery` and renders the seek
+with `SeekClause`. The first poll carries no cursor and reads the feed from its beginning. An endpoint that receives the
+token in another parameter validates it with the same schema:
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\HttpQuery\Cursor\Token;
+use TinyBlocks\HttpQuery\Schema;
+use TinyBlocks\HttpQuery\Sort;
+use TinyBlocks\HttpQuery\ValueKind;
+
+$schema = Schema::create()
+    ->cursorKey(field: 'id', valueKind: ValueKind::UUID)
+    ->cursorKey(field: 'changed_at', valueKind: ValueKind::DATETIME);
+
+/** @var string $after The token received, empty on the first poll. */
+$cursor = $schema->cursorFor(
+    sort: Sort::fromExpression(expression: 'changed_at,id'),
+    cursor: Token::from(token: $after)
+);
+
+$cursor->keyedBy(fields: ['changed_at', 'id']); # Null for both fields on the first poll.
+```
+
+The contract of the feed, which belongs in the documentation of the endpoint:
+
+* **A consumer receives repeated rows and must discard them.** Every poll that reaches the end of the feed goes back to
+  the overlap start, so the rows changed since then are delivered again. The identifier together with the moment of the
+  change tells a repeated row from a new change of the same row.
+* **A consumer that receives a full page polls again at once.** The cursor of a full page has no overlap, so the
+  protection against late rows comes only from the partial page that ends the read. A consumer that stops after a full
+  page and returns once the overlap has passed misses the rows committed late behind that page.
+* **The overlap must outlast the longest transaction that writes to the feed,** plus the time a consumer takes to read
+  the full pages up to the partial one, plus any difference between the clock that stamps the rows and the one that gives
+  `readAt`. A row that falls outside it is missed.
 
 ### Building the store query
 
