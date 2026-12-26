@@ -16,6 +16,7 @@ use TinyBlocks\HttpQuery\Exceptions\CursorIsInvalid;
 use TinyBlocks\HttpQuery\Internal\Cursor\SortKeys;
 use TinyBlocks\HttpQuery\Order;
 use TinyBlocks\HttpQuery\Schema;
+use TinyBlocks\HttpQuery\Sort;
 
 final class KeysetTest extends TestCase
 {
@@ -69,7 +70,46 @@ final class KeysetTest extends TestCase
         self::assertSame([10, 20], $page->items()->toArray());
 
         /** @And the next pagination anchors on the keys extracted from the last retained element */
-        self::assertEquals(Pagination::from(cursor: Token::fromKeys(keys: [20]), perPage: 2), $page->next());
+        self::assertEquals(
+            Pagination::from(
+                cursor: Token::fromKeys(keys: [20])->boundTo(sort: Sort::fromExpression(expression: 'id')),
+                perPage: 2
+            ),
+            $page->next()
+        );
+    }
+
+    public function testHasCursorWhenNoIncomingCursorThenIsFalse(): void
+    {
+        /** @Given a keyset view built from a request carrying no cursor */
+        $keyset = Criteria::fromQuery(schema: $this->schema, request: Query::from(parameters: ['sort' => 'id']))
+            ->keyset();
+
+        /** @When asking whether it follows a cursor */
+        $hasCursor = $keyset->hasCursor();
+
+        /** @Then it does not, as on every first page */
+        self::assertFalse($hasCursor);
+    }
+
+    public function testHasCursorWhenIncomingCursorGivenThenIsTrue(): void
+    {
+        /** @Given a keyset view built from a request carrying a cursor */
+        $keyset = Criteria::fromQuery(
+            schema: $this->schema,
+            request: Query::from(
+                parameters: ['sort' => 'id', 'page' => ['cursor' => Token::fromKeys(keys: [null])->toString()]]
+            )
+        )->keyset();
+
+        /** @When asking whether it follows a cursor */
+        $hasCursor = $keyset->hasCursor();
+
+        /** @Then it does, although the only key value is null */
+        self::assertTrue($hasCursor);
+
+        /** @And the key value is the null the cursor carries */
+        self::assertSame(['id' => null], $keyset->cursor());
     }
 
     public function testCursorWhenNoIncomingCursorThenEverySortFieldIsNull(): void
@@ -102,7 +142,13 @@ final class KeysetTest extends TestCase
         self::assertSame([['id' => 10], ['id' => 20]], $page->items()->toArray());
 
         /** @And the next pagination anchors on the sort-field keys of the last retained row */
-        self::assertEquals(Pagination::from(cursor: Token::fromKeys(keys: [20]), perPage: 2), $page->next());
+        self::assertEquals(
+            Pagination::from(
+                cursor: Token::fromKeys(keys: [20])->boundTo(sort: Sort::fromExpression(expression: 'id')),
+                perPage: 2
+            ),
+            $page->next()
+        );
     }
 
     public function testCursorWhenIncomingCursorGivenThenKeysValuesBySortField(): void

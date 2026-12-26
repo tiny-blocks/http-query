@@ -13,11 +13,13 @@ use TinyBlocks\HttpQuery\Exceptions\FilterValueNotAllowed;
 use TinyBlocks\HttpQuery\Exceptions\PageSizeOutOfRange;
 use TinyBlocks\HttpQuery\Exceptions\PreservedParameterIsInvalid;
 use TinyBlocks\HttpQuery\Exceptions\SortExpressionIsInvalid;
+use TinyBlocks\HttpQuery\Exceptions\SortFieldLimitIsNegative;
 use TinyBlocks\HttpQuery\Exceptions\SortFieldNotAllowed;
 use TinyBlocks\HttpQuery\Internal\AllowedFilters;
 use TinyBlocks\HttpQuery\Internal\Conjunction;
 use TinyBlocks\HttpQuery\Internal\Cursor\CursorKeys;
 use TinyBlocks\HttpQuery\Internal\ParameterName;
+use TinyBlocks\HttpQuery\Internal\SortableFields;
 use TinyBlocks\HttpQuery\Internal\TieBreaker;
 
 /**
@@ -28,7 +30,8 @@ use TinyBlocks\HttpQuery\Internal\TieBreaker;
  * client sends none, the unique field completing every effective sort and whether the navigation
  * links echo it, the page-size bounds, and the other query parameters every navigation URI preserves.
  * The query parameter names follow JSON:API and are fixed: <code>filter</code>, <code>sort</code>,
- * and the <code>page</code> family. The default page size is 20 and the maximum is 100.</p>
+ * and the <code>page</code> family. The default page size is 20 and the maximum is 100. A client sort
+ * carries at most 10 fields unless the schema replaces the maximum.</p>
  */
 final readonly class Schema
 {
@@ -40,7 +43,7 @@ final readonly class Schema
         private int $maxPerPage,
         private TieBreaker $tieBreaker,
         private int $defaultPerPage,
-        private array $sortableFields,
+        private SortableFields $sortableFields,
         private bool $echoesTieBreaker,
         private bool $allowsDisjunction
     ) {
@@ -88,7 +91,7 @@ final readonly class Schema
             maxPerPage: 100,
             tieBreaker: TieBreaker::none(),
             defaultPerPage: 20,
-            sortableFields: [],
+            sortableFields: SortableFields::from(fields: [], maximum: 10),
             echoesTieBreaker: false,
             allowsDisjunction: false
         );
@@ -99,21 +102,19 @@ final readonly class Schema
      *
      * <p>When the schema declares a tie-breaker, the effective sort is completed by it, so it always
      * ends in a unique field. The client may order by the tie-breaker field without it being declared
-     * sortable.</p>
+     * sortable. A client sort that orders by the same field twice, or by more fields than
+     * <code>maxSortFields</code> allows, is rejected.</p>
      *
      * @param Sort $sort The incoming sort parsed from the request.
      * @return Sort The effective sort applied to the store.
+     * @throws SortExpressionIsInvalid If the client sort repeats a field or carries too many fields.
      * @throws SortFieldNotAllowed If an order targets a field that is neither sortable nor the tie-breaker.
      */
     public function sortFor(Sort $sort): Sort
     {
-        foreach ($sort->fields() as $field) {
-            if (!in_array($field, $this->sortableFields, true) && !$this->tieBreaker->matches(field: $field)) {
-                throw SortFieldNotAllowed::from(field: $field);
-            }
-        }
+        $permitted = $this->sortableFields->permit(sort: $sort, tieBreaker: $this->tieBreaker);
 
-        return $this->tieBreaker->complete(sort: $sort->isEmpty() ? $this->byDefault : $sort);
+        return $this->tieBreaker->complete(sort: $permitted->isEmpty() ? $this->byDefault : $permitted);
     }
 
     /**
@@ -132,7 +133,7 @@ final readonly class Schema
             maxPerPage: $this->maxPerPage,
             tieBreaker: $this->tieBreaker,
             defaultPerPage: $this->defaultPerPage,
-            sortableFields: $fields,
+            sortableFields: $this->sortableFields->withFields(fields: $fields),
             echoesTieBreaker: $this->echoesTieBreaker,
             allowsDisjunction: $this->allowsDisjunction
         );
@@ -328,14 +329,18 @@ final readonly class Schema
      *
      * @param int|null $requested The requested page size, or null when the query omits one.
      * @return int The effective page size within the maximum.
-     * @throws PageSizeOutOfRange If the requested size exceeds the maximum.
+     * @throws PageSizeOutOfRange If the requested size is below 1 or exceeds the maximum.
      */
     public function pageSizeFor(?int $requested): int
     {
         $size = is_null($requested) ? $this->defaultPerPage : $requested;
 
+        if ($size < 1) {
+            throw PageSizeOutOfRange::belowMinimum(perPage: $size)->causedByRequest();
+        }
+
         if ($size > $this->maxPerPage) {
-            throw PageSizeOutOfRange::aboveMaximum(maximum: $this->maxPerPage, perPage: $size);
+            throw PageSizeOutOfRange::aboveMaximum(maximum: $this->maxPerPage, perPage: $size)->causedByRequest();
         }
 
         return $size;
@@ -351,7 +356,11 @@ final readonly class Schema
      */
     public function preservedFor(array $parameters): PreservedParameters
     {
-        return PreservedParameters::from(parameters: array_intersect_key($parameters, $this->preserved));
+        try {
+            return PreservedParameters::from(parameters: array_intersect_key($parameters, $this->preserved));
+        } catch (PreservedParameterIsInvalid $failure) {
+            throw $failure->causedByRequest();
+        }
     }
 
     /**
@@ -368,6 +377,32 @@ final readonly class Schema
     public function echoedSortFor(Sort $sort): Sort
     {
         return $this->echoesTieBreaker && !$sort->isEmpty() ? $this->tieBreaker->complete(sort: $sort) : $sort;
+    }
+
+    /**
+     * Returns a copy of the Schema with the maximum number of fields a client sort may carry replaced.
+     *
+     * <p>The maximum is 10 by default, and 0 refuses every client sort. The default sort and the
+     * tie-breaker that completes the effective sort do not count, since the client sends neither.</p>
+     *
+     * @param int $maxSortFields The maximum number of fields a client sort may carry.
+     * @return Schema A copy carrying the new maximum.
+     * @throws SortFieldLimitIsNegative If the maximum is less than 0.
+     */
+    public function maxSortFields(int $maxSortFields): Schema
+    {
+        return new Schema(
+            allowed: $this->allowed,
+            byDefault: $this->byDefault,
+            preserved: $this->preserved,
+            cursorKeys: $this->cursorKeys,
+            maxPerPage: $this->maxPerPage,
+            tieBreaker: $this->tieBreaker,
+            defaultPerPage: $this->defaultPerPage,
+            sortableFields: $this->sortableFields->withMaximum(maximum: $maxSortFields),
+            echoesTieBreaker: $this->echoesTieBreaker,
+            allowsDisjunction: $this->allowsDisjunction
+        );
     }
 
     /**

@@ -6,6 +6,7 @@ namespace TinyBlocks\HttpQuery\Exceptions;
 
 use InvalidArgumentException;
 use Throwable;
+use TinyBlocks\Http\Code;
 use TinyBlocks\HttpQuery\ValueKind;
 
 /**
@@ -15,13 +16,14 @@ use TinyBlocks\HttpQuery\ValueKind;
  * was truncated, tampered with, or generated elsewhere fails to decode. A token that decodes but
  * carries a value outside the kind declared for its cursor key is rejected the same way, and then
  * carries the rejected cursor key and its kind, so a consumer tells that case apart without reading
- * the message. The message never carries the token, since its decoded ordering keys may hold personal
- * data.
+ * the message. A token issued for one sort is rejected under another one. The message never carries the
+ * token, since its decoded ordering keys may hold personal data.
  */
 final class CursorIsInvalid extends InvalidArgumentException implements HttpQueryException
 {
     private const string KIND_MISMATCH = 'Cursor token does not match the %s kind for cursor key <%s>.';
     private const string NOT_DECODABLE = 'Cursor token is invalid and could not be decoded.';
+    private const string SORT_MISMATCH = 'Cursor token was issued for another sort.';
 
     private function __construct(
         string $reason,
@@ -29,7 +31,7 @@ final class CursorIsInvalid extends InvalidArgumentException implements HttpQuer
         ?Throwable $previous = null,
         private readonly ?ValueKind $valueKind = null
     ) {
-        parent::__construct(message: $reason, previous: $previous);
+        parent::__construct(message: $reason, code: Code::BAD_REQUEST->value, previous: $previous);
     }
 
     /**
@@ -61,6 +63,16 @@ final class CursorIsInvalid extends InvalidArgumentException implements HttpQuer
             field: $field,
             valueKind: $kind
         );
+    }
+
+    /**
+     * Creates a CursorIsInvalid signaling that the token was issued for another sort.
+     *
+     * @return CursorIsInvalid The composed exception describing the sort mismatch.
+     */
+    public static function sortMismatch(): CursorIsInvalid
+    {
+        return new CursorIsInvalid(reason: CursorIsInvalid::SORT_MISMATCH);
     }
 
     /**

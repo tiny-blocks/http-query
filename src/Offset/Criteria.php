@@ -12,11 +12,13 @@ use TinyBlocks\HttpQuery\Exceptions\FilterOperatorNotAllowed;
 use TinyBlocks\HttpQuery\Exceptions\FilterShapeNotSupported;
 use TinyBlocks\HttpQuery\Exceptions\FilterValueNotAllowed;
 use TinyBlocks\HttpQuery\Exceptions\PageNumberOutOfRange;
+use TinyBlocks\HttpQuery\Exceptions\PageParameterIsInvalid;
 use TinyBlocks\HttpQuery\Exceptions\PageSizeOutOfRange;
 use TinyBlocks\HttpQuery\Exceptions\SortExpressionIsInvalid;
 use TinyBlocks\HttpQuery\Exceptions\SortFieldNotAllowed;
 use TinyBlocks\HttpQuery\Exceptions\TotalIsNegative;
 use TinyBlocks\HttpQuery\Filter;
+use TinyBlocks\HttpQuery\Internal\Offset\RequestedPage;
 use TinyBlocks\HttpQuery\Internal\Query;
 use TinyBlocks\HttpQuery\Limit;
 use TinyBlocks\HttpQuery\PreservedParameters;
@@ -53,9 +55,10 @@ final readonly class Criteria
      * @param ServerRequestInterface $request The incoming PSR-7 server request.
      * @return Criteria The criteria carrying the validated comparisons, the effective sort, and the pagination.
      * @throws FilterExpressionIsInvalid If the filter expression cannot be parsed.
-     * @throws SortExpressionIsInvalid If the sort expression cannot be parsed.
-     * @throws PageNumberOutOfRange If the page number is less than 1 or its offset does not fit in an integer.
-     * @throws PageSizeOutOfRange If the page size falls outside the valid range.
+     * @throws SortExpressionIsInvalid If the sort cannot be parsed, repeats a field, or carries too many fields.
+     * @throws PageNumberOutOfRange If the page number is not an integer, is less than 1, or its offset does not fit.
+     * @throws PageParameterIsInvalid If the page parameter is a plain value or a list, not the page family.
+     * @throws PageSizeOutOfRange If the page size is not an integer or falls outside the valid range.
      * @throws FilterShapeNotSupported If the filter is not a comparison or an AND group of comparisons.
      * @throws FilterFieldNotAllowed If a comparison targets a field that was never allowed.
      * @throws FilterOperatorNotAllowed If a comparison uses an operator not allowed for its field.
@@ -70,7 +73,7 @@ final readonly class Criteria
             sort: $query->sort(),
             filter: $query->filter(),
             preserved: $query->preserved(),
-            pagination: Pagination::fromPage(page: $query->pageNumber(), perPage: $query->pageSize()),
+            pagination: RequestedPage::from(page: $query->pageNumber(), perPage: $query->pageSize())->toPagination(),
             comparisons: $query->comparisons(),
             submittedSort: $query->submittedSort()
         );
@@ -86,9 +89,10 @@ final readonly class Criteria
      * @param ServerRequestInterface $request The incoming PSR-7 server request.
      * @return Criteria The criteria carrying the validated comparisons, the effective sort, and the pagination.
      * @throws FilterExpressionIsInvalid If the filter expression cannot be parsed.
-     * @throws SortExpressionIsInvalid If the sort expression cannot be parsed.
-     * @throws PageNumberOutOfRange If the page number is less than 1 or its offset does not fit in an integer.
-     * @throws PageSizeOutOfRange If the page size falls outside the valid range.
+     * @throws SortExpressionIsInvalid If the sort cannot be parsed, repeats a field, or carries too many fields.
+     * @throws PageNumberOutOfRange If the page number is not an integer, is less than 1, or its offset does not fit.
+     * @throws PageParameterIsInvalid If the page parameter is a plain value or a list, not the page family.
+     * @throws PageSizeOutOfRange If the page size is not an integer or falls outside the valid range.
      * @throws FilterShapeNotSupported If the filter is not a comparison or an AND group of comparisons.
      * @throws FilterFieldNotAllowed If a comparison targets a field that was never allowed.
      * @throws SortFieldNotAllowed If the sort orders by a field that was never declared sortable.

@@ -11,6 +11,7 @@ use ReflectionMethod;
 use TinyBlocks\HttpQuery\Exceptions\PageSizeOutOfRange;
 use TinyBlocks\HttpQuery\Exceptions\PreservedParameterIsInvalid;
 use TinyBlocks\HttpQuery\Exceptions\SortExpressionIsInvalid;
+use TinyBlocks\HttpQuery\Exceptions\SortFieldLimitIsNegative;
 use TinyBlocks\HttpQuery\Exceptions\SortFieldNotAllowed;
 use TinyBlocks\HttpQuery\Internal\Conjunction;
 use TinyBlocks\HttpQuery\Operator;
@@ -107,6 +108,21 @@ final class SchemaTest extends TestCase
         self::assertSame(250, $actual);
     }
 
+    public function testSortForWhenSortCarriesTheDefaultMaximumThenAcceptsIt(): void
+    {
+        /** @Given ten sortable fields, the default maximum */
+        $fields = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'];
+
+        /** @And a client sort carrying all of them */
+        $sort = Sort::fromExpression(expression: implode(',', $fields));
+
+        /** @When resolving it under a schema completed by the identifier */
+        $actual = Schema::create()->sortable(fields: $fields)->tieBreaker(field: 'id')->sortFor(sort: $sort);
+
+        /** @Then it is accepted, and the tie-breaker does not count towards the maximum */
+        self::assertSame('a,b,c,d,e,f,g,h,i,j,id', $actual->toExpression());
+    }
+
     #[DataProvider('tieBreakerCompletions')]
     public function testSortForWhenTieBreakerDeclaredThenCompletesClientSort(string $expression, string $expected): void
     {
@@ -135,6 +151,21 @@ final class SchemaTest extends TestCase
         $schema->maxPerPage(maxPerPage: 0);
     }
 
+    public function testMaxSortFieldsWhenRaisedThenTheCopyAcceptsTheLongerSort(): void
+    {
+        /** @Given eleven sortable fields */
+        $fields = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k'];
+
+        /** @And a client sort carrying all of them */
+        $sort = Sort::fromExpression(expression: implode(',', $fields));
+
+        /** @When resolving it under a schema that raised the maximum to eleven */
+        $actual = Schema::create()->sortable(fields: $fields)->maxSortFields(maxSortFields: 11)->sortFor(sort: $sort);
+
+        /** @Then the client sort is accepted as sent */
+        self::assertSame($sort, $actual);
+    }
+
     public function testPageSizeForWhenAboveMaximumThenThrowsPageSizeOutOfRange(): void
     {
         /** @Given the default schema */
@@ -160,6 +191,20 @@ final class SchemaTest extends TestCase
         self::assertSame(50, $actual);
     }
 
+    public function testSortForWhenDefaultSortRepeatsAFieldThenKeepsItAsDeclared(): void
+    {
+        /** @Given a schema whose own default sort names a field twice and refuses every client sort */
+        $schema = Schema::create()
+            ->defaultSort(sort: Sort::fromExpression(expression: 'name,-name'))
+            ->maxSortFields(maxSortFields: 0);
+
+        /** @When resolving the effective sort of a request carrying no sort */
+        $actual = $schema->sortFor(sort: Sort::fromExpression(expression: ''));
+
+        /** @Then the default sort is not subject to the rules of a client sort */
+        self::assertSame('name,-name', $actual->toExpression());
+    }
+
     public function testSortForWhenNoTieBreakerThenReturnsTheClientSortUnchanged(): void
     {
         /** @Given a schema allowing the client to sort by name and declaring no tie-breaker */
@@ -173,6 +218,23 @@ final class SchemaTest extends TestCase
 
         /** @Then the effective sort is the client sort itself */
         self::assertSame($sort, $actual);
+    }
+
+    #[DataProvider('sortsAboveTheMaximum')]
+    public function testSortForWhenSortIsTooLongThenThrowsSortExpressionIsInvalid(
+        Schema $schema,
+        string $expression,
+        string $message
+    ): void {
+        /** @Given a client sort carrying more fields than the schema accepts */
+
+        /** @Then an exception carrying the maximum is raised as a client error */
+        $this->expectException(SortExpressionIsInvalid::class);
+        $this->expectExceptionCode(400);
+        $this->expectExceptionMessage($message);
+
+        /** @When resolving the effective sort of the client sort */
+        $schema->sortFor(sort: Sort::fromExpression(expression: $expression));
     }
 
     #[DataProvider('tieBreakerCopies')]
@@ -211,6 +273,53 @@ final class SchemaTest extends TestCase
 
         /** @When lowering the default page size below the minimum */
         $schema->defaultPerPage(defaultPerPage: 0);
+    }
+
+    public function testMaxSortFieldsWhenNegativeThenThrowsSortFieldLimitIsNegative(): void
+    {
+        /** @Given a schema with the default maximum of client sort fields */
+        $schema = Schema::create();
+
+        /** @Then an exception carrying the negative maximum is raised */
+        $this->expectException(SortFieldLimitIsNegative::class);
+        $this->expectExceptionMessage('Maximum of sort fields <-1> must be greater than or equal to 0.');
+
+        /** @When a negative maximum is declared */
+        $schema->maxSortFields(maxSortFields: -1);
+    }
+
+    #[DataProvider('repeatedSortFields')]
+    public function testSortForWhenFieldIsRepeatedThenThrowsSortExpressionIsInvalid(
+        string $expression,
+        string $field
+    ): void {
+        /** @Given a client sort that names a field twice, in the same or in opposite directions */
+
+        /** @And a schema sorting by creation time and name, completed by the identifier */
+        $schema = Schema::create()->sortable(fields: ['created_at', 'name'])->tieBreaker(field: 'id');
+
+        /** @Then an exception naming the repeated field is raised as a client error */
+        $template = 'Sort field <%s> is repeated.';
+
+        $this->expectException(SortExpressionIsInvalid::class);
+        $this->expectExceptionCode(400);
+        $this->expectExceptionMessage(sprintf($template, $field));
+
+        /** @When resolving the effective sort of the client sort */
+        $schema->sortFor(sort: Sort::fromExpression(expression: $expression));
+    }
+
+    #[DataProvider('maxSortFieldsCopies')]
+    public function testMaxSortFieldsWhenDeclaredBeforeAnotherCopyThenTheCopyKeepsIt(Schema $schema): void
+    {
+        /** @Given a schema copy derived after the maximum was lowered to one field */
+
+        /** @Then an exception carrying that maximum is raised */
+        $this->expectException(SortExpressionIsInvalid::class);
+        $this->expectExceptionMessage('Sort must carry at most 1 fields, but <2> were given.');
+
+        /** @When resolving the effective sort of a client sort over two fields */
+        $schema->sortFor(sort: Sort::fromExpression(expression: 'name,created_at'));
     }
 
     #[DataProvider('echoedTieBreakerCopies')]
@@ -374,7 +483,8 @@ final class SchemaTest extends TestCase
             'Sortable fields'   => ['schema' => $schema->sortable(fields: ['name'])],
             'Filterable field'  => ['schema' => $schema->filterable(field: 'status', operators: [Operator::EQUAL])],
             'Maximum page size' => ['schema' => $schema->maxPerPage(maxPerPage: 50)],
-            'Default page size' => ['schema' => $schema->defaultPerPage(defaultPerPage: 10)]
+            'Default page size' => ['schema' => $schema->defaultPerPage(defaultPerPage: 10)],
+            'Maximum sort size' => ['schema' => $schema->maxSortFields(maxSortFields: 2)]
         ];
     }
 
@@ -385,6 +495,51 @@ final class SchemaTest extends TestCase
             'Two fields'         => ['field' => 'id,name'],
             'Leading minus'      => ['field' => '-id'],
             'Reserved character' => ['field' => 'created at']
+        ];
+    }
+
+    public static function repeatedSortFields(): array
+    {
+        return [
+            'Same direction'       => ['expression' => 'name,name', 'field' => 'name'],
+            'Opposite direction'   => ['expression' => 'created_at,name,-created_at', 'field' => 'created_at'],
+            'Repeated tie-breaker' => ['expression' => 'id,-id', 'field' => 'id']
+        ];
+    }
+
+    public static function maxSortFieldsCopies(): array
+    {
+        $schema = Schema::create()->sortable(fields: ['name', 'created_at'])->maxSortFields(maxSortFields: 1);
+
+        return [
+            'Cursor key'         => ['schema' => $schema->cursorKey(field: 'id', valueKind: ValueKind::UUID)],
+            'Preserving'         => ['schema' => $schema->preserving(parameters: ['from'])],
+            'Tie-breaker'        => ['schema' => $schema->tieBreaker(field: 'id')],
+            'Disjunction'        => ['schema' => $schema->allowDisjunction()],
+            'Default sort'       => ['schema' => $schema->defaultSort(sort: Sort::fromExpression(expression: 'name'))],
+            'Sortable fields'    => ['schema' => $schema->sortable(fields: ['created_at', 'name'])],
+            'Filterable field'   => ['schema' => $schema->filterable(field: 'status', operators: [Operator::EQUAL])],
+            'Echoed tie-breaker' => ['schema' => $schema->echoTieBreaker()],
+            'Maximum page size'  => ['schema' => $schema->maxPerPage(maxPerPage: 50)],
+            'Default page size'  => ['schema' => $schema->defaultPerPage(defaultPerPage: 10)]
+        ];
+    }
+
+    public static function sortsAboveTheMaximum(): array
+    {
+        $schema = Schema::create()->sortable(fields: ['name', 'created_at']);
+
+        return [
+            'Every client sort refused' => [
+                'schema'     => $schema->maxSortFields(maxSortFields: 0),
+                'expression' => 'name',
+                'message'    => 'Sort must carry at most 0 fields, but <1> were given.'
+            ],
+            'Above the default maximum' => [
+                'schema'     => $schema,
+                'expression' => 'name,name,name,name,name,name,name,name,name,name,name',
+                'message'    => 'Sort must carry at most 10 fields, but <11> were given.'
+            ]
         ];
     }
 
@@ -411,7 +566,8 @@ final class SchemaTest extends TestCase
             'Sortable fields'   => ['schema' => $schema->sortable(fields: ['name'])],
             'Filterable field'  => ['schema' => $schema->filterable(field: 'status', operators: [Operator::EQUAL])],
             'Maximum page size' => ['schema' => $schema->maxPerPage(maxPerPage: 50)],
-            'Default page size' => ['schema' => $schema->defaultPerPage(defaultPerPage: 10)]
+            'Default page size' => ['schema' => $schema->defaultPerPage(defaultPerPage: 10)],
+            'Maximum sort size' => ['schema' => $schema->maxSortFields(maxSortFields: 2)]
         ];
     }
 }

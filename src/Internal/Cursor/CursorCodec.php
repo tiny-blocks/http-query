@@ -8,40 +8,31 @@ use TinyBlocks\HttpQuery\Exceptions\CursorIsInvalid;
 
 final class CursorCodec
 {
+    private const string BASE64 = '/^[\w\/+-]++={0,2}$/D';
+
     private function __construct()
     {
     }
 
     public static function decode(string $token): array
     {
-        $decoded = base64_decode(strtr($token, '-_', '+/'), true);
-        $keys = $decoded === false ? null : json_decode($decoded, true);
+        $decoded = preg_match(CursorCodec::BASE64, $token) === 1
+            ? base64_decode(strtr($token, '-_', '+/'), true)
+            : false;
+        $payload = $decoded === false ? null : json_decode($decoded, true);
 
-        if (!is_array($keys) || !array_is_list($keys) || !CursorCodec::hasOnlyScalarsOrNulls(keys: $keys)) {
+        if (!is_array($payload)) {
             throw CursorIsInvalid::from(token: $token);
         }
 
-        return $keys;
+        return $payload;
     }
 
-    public static function encode(array $keys): string
+    public static function encode(array $payload): string
     {
-        $payload = json_encode($keys, JSON_THROW_ON_ERROR);
-
-        return $payload
+        return json_encode($payload, JSON_THROW_ON_ERROR)
                 |> base64_encode(...)
                 |> (static fn(string $encoded): string => strtr($encoded, '+/', '-_'))
                 |> (static fn(string $encoded): string => rtrim($encoded, '='));
-    }
-
-    private static function hasOnlyScalarsOrNulls(array $keys): bool
-    {
-        foreach ($keys as $value) {
-            if (!is_scalar($value) && !is_null($value)) {
-                return false;
-            }
-        }
-
-        return true;
     }
 }

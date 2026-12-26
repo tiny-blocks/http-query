@@ -14,6 +14,7 @@
     + [Building the store query](#building-the-store-query)
     + [Rendering navigation links](#rendering-navigation-links)
     + [Preserving other query parameters](#preserving-other-query-parameters)
+    + [Handling failures](#handling-failures)
 * [FAQ](#faq)
 * [License](#license)
 * [Contributing](#contributing)
@@ -54,7 +55,7 @@ and, optionally, the permitted values and the `ValueKind` every value must match
 client may sort by. `cursorKey` declares the `ValueKind` every cursor value of a field must match (see
 [Cursor pagination](#cursor-pagination)). `defaultSort` declares the sort applied when the client sends none.
 `tieBreaker` declares the unique field that completes every effective sort, and `echoTieBreaker` makes the navigation
-links carry it too (see [Sorting](#sorting)).
+links carry it too (see [Sorting](#sorting)). `maxSortFields` bounds how many fields the client may sort by, and
 `maxPerPage` and `defaultPerPage` bound the page size. The query parameter names follow JSON:API and are fixed:
 `filter`, `sort`, and the `page` family.
 
@@ -87,12 +88,18 @@ applies the default schema, an empty contract: the default page-size bounds, no 
 default sort. Any incoming filter or sort is then rejected. Both `Offset\Criteria` and `Cursor\Criteria` expose it, so
 either pagination parses a request without building a schema.
 
-| Setting          | Default | Meaning                                         |
-|------------------|---------|-------------------------------------------------|
-| `defaultPerPage` | `20`    | The page size applied when the query omits one. |
-| `maxPerPage`     | `100`   | The maximum allowed page size.                  |
+| Setting          | Default | Meaning                                                                    |
+|------------------|---------|----------------------------------------------------------------------------|
+| `defaultPerPage` | `20`    | The page size applied when the query omits one.                            |
+| `maxPerPage`     | `100`   | The maximum allowed page size.                                             |
+| `maxSortFields`  | `10`    | The maximum number of client sort fields, where `0` refuses any of them.   |
 
-A page size above `maxPerPage` raises `PageSizeOutOfRange`.
+A page size above `maxPerPage`, below 1, or that is not an integer (`page[size]=10abc`) raises `PageSizeOutOfRange`.
+
+Every parameter has one form, and any other form is refused instead of ignored: `filter` and `sort` are single
+expressions, so `filter[status]=paid` raises `FilterExpressionIsInvalid` and `sort[]=id` raises
+`SortExpressionIsInvalid`. The page is given as `page[size]`, `page[number]`, or `page[cursor]`, each with a single
+value, so a plain `page=3` or a list `page[]=3` raises `PageParameterIsInvalid`.
 
 ### Filtering with RSQL
 
@@ -120,13 +127,14 @@ foreach ($criteria->comparisons() as $comparison) {
 ```
 
 The supported operators map to their RSQL tokens through the `Operator` enum (`==`, `!=`, `=lt=`, `=gt=`, `=le=`,
-`=ge=`, `=in=`, `=out=`, `=sw=`). The logical connectives map through the `LogicalOperator` enum, where `;` (AND)
-binds tighter than `,` (OR), and parentheses group. `LogicalOperator::sqlKeyword` returns the SQL keyword joining a
-group's children (`AND` or `OR`). By default, the filter must be a single comparison or an AND group
-of comparisons, and any other shape raises `FilterShapeNotSupported`. A schema that calls `allowDisjunction`
-accepts OR groups and nested groups, validates every leaf the same way, and the consumer then reads the full tree from
-`Criteria::filter()` to render it. A malformed expression raises `FilterExpressionIsInvalid`, and anything outside the
-contract raises a dedicated exception, each implementing `HttpQueryException`.
+`=ge=`, `=in=`, `=out=`, `=sw=`). The logical connectives map through the `LogicalOperator` enum, where `;` (AND) binds
+tighter than `,` (OR), and parentheses group. `LogicalOperator::sqlKeyword` returns the SQL keyword joining a group's
+children (`AND` or `OR`). By default, the filter must be a single comparison or an AND group of comparisons, and any
+other shape raises `FilterShapeNotSupported`. A schema that calls `allowDisjunction` accepts OR groups and nested
+groups, validates every leaf the same way, and the consumer then reads the full tree from `Criteria::filter()` to
+render it. A list belongs to `=in=` and `=out=`, so a list of several values under any other operator, as in
+`status==(paid,pending)`, is a malformed expression. A malformed expression raises `FilterExpressionIsInvalid`, and
+anything outside the contract raises a dedicated exception, each implementing `HttpQueryException`.
 
 | Exception                   | Raised when                                                                       |
 |-----------------------------|-----------------------------------------------------------------------------------|
@@ -199,6 +207,11 @@ The `sort` parameter is a comma-separated list of fields, where a leading minus 
 JSON:API convention. `Criteria::sort()` returns the effective `Sort`: the client sort when present, validated so every
 field is declared `sortable`, otherwise the schema `defaultSort`. An order by an undeclared field raises
 `SortFieldNotAllowed`, and a malformed expression raises `SortExpressionIsInvalid`.
+
+A client sort names each field once and carries at most 10 fields, so the SQL it renders is bounded. A repeated field,
+in the same direction or in the opposite one, and a sort above the maximum raise `SortExpressionIsInvalid`. Replace the
+maximum with `maxSortFields`, which raises `SortFieldLimitIsNegative` for a maximum below 0. The `defaultSort` and the
+`tieBreaker` belong to the endpoint and do not count.
 
 ```php
 <?php
@@ -347,7 +360,9 @@ $slice->hasNext(); # Inferred from the extra fetched element.
 Cursor pages are forward-only. `Cursor\Criteria::keyset` pairs the effective sort with the cursor view, exposing the
 seek inputs the consumer needs before fetching: the page size, the orders, and the incoming cursor key values keyed by
 sort field. A keyset needs a deterministic order, so the schema must declare a `defaultSort` or a `tieBreaker`, or the
-client must sort, otherwise `keyset` raises `SortIsRequired`. A `Token` is an opaque, URI-safe value wrapping the
+client must sort, otherwise `keyset` raises `SortIsRequired`. The last field of that order must be unique, or rows tied
+on every key are skipped between two pages, so declare a `tieBreaker` unless every permitted sort already ends with a
+unique field. A `Token` is an opaque, URI-safe value wrapping the
 last-seen ordering key values, encoded as URL-safe base64.
 
 ```php
@@ -361,14 +376,18 @@ use TinyBlocks\HttpQuery\Schema;
 
 $schema = Schema::create()->sortable(fields: ['created_at', 'id']);
 
-# GET /v1/orders?sort=-created_at,id&page[cursor]=BS3RvKY4LqEjYD19mQ0mCpJ&page[size]=20
+# GET /v1/orders?sort=-created_at,id&page[cursor]=WyI1NGIzNGEzNiIsWyIyMDI2LTAxLTI5VDE0OjEwOjAwWiIsNDgyMl1d&page[size]=20
 /** @var ServerRequestInterface $request */
 $keyset = Criteria::fromQuery(schema: $schema, request: $request)->keyset();
 
 $keyset->limit()->toInteger();  # The page size, 20.
 $keyset->orders();              # The list<Order> the seek is ordered by.
 $keyset->cursor();              # ['created_at' => ..., 'id' => ...], null per field on the first page.
+$keyset->hasCursor();           # False on the first page, true when the request follows a cursor.
 ```
+
+A key value may be null when the sort column is nullable. `hasCursor` tells that case from the first page, where every
+key value is null because there is no cursor.
 
 The seek inputs feed the store query. The consumer fetches one element beyond the page size and hands the rows to
 `page`, which trims the extra element and reads its presence as the next-page hint. The ordering keys default to the
@@ -399,6 +418,13 @@ $cursorPage->map(transformation: static fn(array $row): array => ['id' => $row['
 
 An invalid cursor token raises `CursorIsInvalid` when it is decoded. Its message never carries the token, since the
 token encodes the ordering key values of the last row, a client name among them when the listing is sorted by name.
+
+The next cursor of a keyset page is bound to the effective sort of the request that produced it. The token carries a
+short signature of that sort, and a token sent with another sort raises `CursorIsInvalid` instead of continuing at an
+unrelated row. The signature only detects a mistaken reuse. It is not a secret and does not authenticate the token. A
+token without a signature is accepted under any sort with as many fields as it has keys. Those are the tokens issued by
+releases up to 3.4.0, the ones of a [change feed](#polling-a-change-feed), and the ones built with `Token::fromKeys`.
+Bind the last ones by hand with `Token::boundTo(sort: ...)`.
 
 A cursor token round-trips through the client, so its values are untrusted input. `cursorKey` declares the `ValueKind`
 every cursor value of a field must match, and `Criteria::fromQuery` then raises `CursorIsInvalid` for a token whose
@@ -602,8 +628,61 @@ $sql = sprintf($queryTemplate, $base, $where, $sort->sql(), $limit->toInteger())
 ```
 
 `Clause\Every::of` combines several `SqlClause` predicates, dropping the empty ones, joining the rest with `AND`, and
-merging their parameters. It is itself a `SqlClause`, so a consumer-owned predicate (for example a tenant scope) drops
-into the same combination by implementing `SqlClause`.
+merging their parameters. It is itself a `SqlClause`, so a consumer-owned predicate drops into the same combination by
+implementing `SqlClause`. A predicate of your own that carries a top-level `OR` brings its own parentheses.
+
+Every placeholder of the combination is unique. When a clause binds a name an earlier clause already bound, `Every`
+replaces it by a free one in the SQL and in the parameters of the later clause. A tenant scope and a client filter then
+keep a value each, whatever the order:
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\HttpQuery\Clause\Every;
+use TinyBlocks\HttpQuery\Clause\FilterColumns;
+use TinyBlocks\HttpQuery\Clause\Filters;
+use TinyBlocks\HttpQuery\Comparison;
+use TinyBlocks\HttpQuery\Operator;
+
+$columns = FilterColumns::create()
+    ->plain(field: 'status', column: 'pay.status')
+    ->plain(field: 'tenant', column: 'pay.tenant');
+
+$scope = [Comparison::of(field: 'tenant', values: ['acme'], operator: Operator::EQUAL)];
+$client = [Comparison::of(field: 'status', values: ['paid'], operator: Operator::EQUAL)];
+
+$predicate = Every::of(
+    Filters::from(columns: $columns, comparisons: $scope),
+    Filters::from(columns: $columns, comparisons: $client)
+);
+
+$predicate->sql();        # pay.tenant = :filter_0 AND pay.status = :filter_0_1
+$predicate->parameters(); # ['filter_0' => 'acme', 'filter_0_1' => 'paid']
+```
+
+Placeholders are never named after a field, so a field such as `paid.at` or `created-at` is safe.
+The built-in clauses never repeat a name in one statement, so native prepared statements work. The names may change
+between releases: bind `parameters()` as it is instead of reading a name from it. A clause of your own is rewritten the
+same way, so do not write one of its placeholder names, colon included, inside a string literal.
+
+`SeekClause` follows the position of a null in the order of the database, so a nullable sort column neither repeats nor
+loses rows. For `-paid_at,id` it renders:
+
+```sql
+((pay.paid_at < :seek_0 OR pay.paid_at IS NULL) OR (pay.paid_at = :seek_1 AND pay.id > :seek_2))
+```
+
+| Database                           | A null is   | Factory                        |
+|------------------------------------|-------------|--------------------------------|
+| MySQL, MariaDB, SQLite, SQL Server | The lowest  | `SeekClause::from`             |
+| PostgreSQL, Oracle                 | The highest | `SeekClause::withNullsHighest` |
+
+The two factories take the same arguments and differ only for a sort column that holds nulls. When no sort column is
+nullable, both select the same rows on every database, and the choice is about the shape of the predicate: on SQLite, a
+descending sort seeks the index with `withNullsHighest`, which renders no `IS NULL` for it, and walks the index from its
+end with `from`. MySQL seeks the index with either.
 
 `Filters::from` renders a flat list of comparisons joined with `AND`, which fits the default conjunction-only contract.
 When the schema calls `allowDisjunction`, the filter may be an OR group or a nested group, so the consumer renders the
@@ -675,9 +754,12 @@ declare(strict_types=1);
 
 use Psr\Http\Message\ServerRequestInterface;
 use TinyBlocks\HttpQuery\Offset\Criteria;
+use TinyBlocks\HttpQuery\Operator;
 use TinyBlocks\HttpQuery\Schema;
 
-$schema = Schema::create()->sortable(fields: ['created_at', 'id']);
+$schema = Schema::create()
+    ->sortable(fields: ['created_at', 'id'])
+    ->filterable(field: 'status', operators: [Operator::EQUAL]);
 
 # GET /v1/orders?filter=status==paid&sort=-created_at,id&page[number]=3&page[size]=20
 /** @var ServerRequestInterface $request */
@@ -736,7 +818,7 @@ Link: </v1/orders?filter=status==paid&sort=-created_at,id&page[number]=3&page[si
 ```
 
 A **cursor** page is forward-only: `meta` carries only `has_next` and `per_page`, and `links` only `self` and `next`.
-For `GET /v1/orders?filter=status==paid&sort=-created_at,id&page[cursor]=BS3RvKY4LqEjYD19mQ0mCpJ&page[size]=20`:
+For `GET /v1/orders?filter=status==paid&sort=-created_at,id&page[cursor]=WyI1NGIzNGEzNiIsWyIyMDI2LTAxLTI5VDE0OjEwOjAwWiIsNDgyMl1d&page[size]=20`:
 
 ```json
 {
@@ -759,15 +841,15 @@ For `GET /v1/orders?filter=status==paid&sort=-created_at,id&page[cursor]=BS3RvKY
         "has_next": true
     },
     "links": {
-        "self": "/v1/orders?filter=status==paid&sort=-created_at,id&page[cursor]=BS3RvKY4LqEjYD19mQ0mCpJ&page[size]=20",
-        "next": "/v1/orders?filter=status==paid&sort=-created_at,id&page[cursor]=Pj9rZ0sB2xN7wK1dQmvY4La&page[size]=20"
+        "self": "/v1/orders?filter=status==paid&sort=-created_at,id&page[cursor]=WyI1NGIzNGEzNiIsWyIyMDI2LTAxLTI5VDE0OjEwOjAwWiIsNDgyMl1d&page[size]=20",
+        "next": "/v1/orders?filter=status==paid&sort=-created_at,id&page[cursor]=WyI1NGIzNGEzNiIsWyIyMDI2LTAxLTI5VDEzOjUxOjAwWiIsNDgyMF1d&page[size]=20"
     }
 }
 ```
 
 ```text
-Link: </v1/orders?filter=status==paid&sort=-created_at,id&page[cursor]=BS3RvKY4LqEjYD19mQ0mCpJ&page[size]=20>; rel="self",
-      </v1/orders?filter=status==paid&sort=-created_at,id&page[cursor]=Pj9rZ0sB2xN7wK1dQmvY4La&page[size]=20>; rel="next"
+Link: </v1/orders?filter=status==paid&sort=-created_at,id&page[cursor]=WyI1NGIzNGEzNiIsWyIyMDI2LTAxLTI5VDE0OjEwOjAwWiIsNDgyMl1d&page[size]=20>; rel="self",
+      </v1/orders?filter=status==paid&sort=-created_at,id&page[cursor]=WyI1NGIzNGEzNiIsWyIyMDI2LTAxLTI5VDEzOjUxOjAwWiIsNDgyMF1d&page[size]=20>; rel="next"
 ```
 
 The `links` keys are the canonical JSON:API relations, in the semantic order below. Unavailable relations are omitted,
@@ -889,6 +971,44 @@ $response = $keyset->page(items: $items)->toResponse(baseUri: '/v1/eligible-wait
 | Values        | A value other than a string or a nested array of strings raises `PreservedParameterIsInvalid`.    |
 | Links by hand | `Links::from` and the page factories take an optional `PreservedParameters`.                      |
 
+### Handling failures
+
+Every exception of the library implements `Exceptions\HttpQueryException`, and its code tells who is at fault. A request
+that breaks the contract carries the code `400`, so a handler that maps the code of an exception to the response status
+answers `400 Bad Request` by itself. A mistake in the code of the endpoint carries `0`, so the same handler answers
+`500`.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use Psr\Http\Message\ServerRequestInterface;
+use TinyBlocks\HttpQuery\Exceptions\HttpQueryException;
+use TinyBlocks\HttpQuery\Offset\Criteria;
+use TinyBlocks\HttpQuery\Schema;
+
+try {
+    /** @var ServerRequestInterface $request */
+    $criteria = Criteria::fromQuery(schema: Schema::create(), request: $request);
+} catch (HttpQueryException $failure) {
+    $failure->getCode();    # 400, the request is at fault.
+    $failure->getMessage(); # 'Sort field <name> is not allowed.' for a request carrying sort=name.
+}
+```
+
+| Exception                                                | Code                                    |
+|----------------------------------------------------------|-----------------------------------------|
+| `FilterExpressionIsInvalid`, `FilterShapeNotSupported`   | `400`                                   |
+| `FilterFieldNotAllowed`, `FilterOperatorNotAllowed`      | `400`                                   |
+| `FilterValueNotAllowed`, `SortFieldNotAllowed`           | `400`                                   |
+| `CursorIsInvalid`, `PageParameterIsInvalid`              | `400`                                   |
+| `PageSizeOutOfRange`, `PageNumberOutOfRange`             | `400` from a request, `0` from the code |
+| `SortExpressionIsInvalid`, `PreservedParameterIsInvalid` | `400` from a request, `0` from the code |
+| `SortIsRequired`, `FilterColumnNotMapped`                | `0`                                     |
+| `OffsetOutOfRange`, `TotalIsNegative`                    | `0`                                     |
+| `SortFieldLimitIsNegative`                               | `0`                                     |
+
 ## FAQ
 
 ### 01. Why does the library never touch a data store?
@@ -925,10 +1045,10 @@ the page's own approach.
 ### 05. How does the library help guard against injection?
 
 Field and operator names are validated against the `Schema` allowlist while parsing, so only declared identifiers ever
-reach your store. Comparison and cursor values are returned as data for you to bind as parameters, and the library
-builds no SQL. A cursor token is decoded only as a list of scalar values, and a value whose field declares a
-`cursorKey` kind must match it. Any unsafe character in the filter and sort
-echoed into the `links` object and the `Link` header is percent-encoded. Binding the values is still your
+reach your store. The SQL fragments carry only the columns you mapped and named placeholders, never a value of the
+request, and the values are returned apart for you to bind as parameters. A cursor token is decoded only as a list of
+scalar values, and a value whose field declares a `cursorKey` kind must match it. Any unsafe character in the filter
+and sort echoed into the `links` object and the `Link` header is percent-encoded. Binding the values is still your
 responsibility.
 
 ## License

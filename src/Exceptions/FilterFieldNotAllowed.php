@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyBlocks\HttpQuery\Exceptions;
 
 use InvalidArgumentException;
+use TinyBlocks\Http\Code;
 
 /**
  * Raised when an incoming filter targets a field not declared filterable on the schema.
@@ -20,7 +21,7 @@ final class FilterFieldNotAllowed extends InvalidArgumentException implements Ht
     {
         $template = FilterFieldNotAllowed::REASON_TEMPLATE;
 
-        parent::__construct(message: sprintf($template, $field));
+        parent::__construct(message: sprintf($template, $field), code: Code::BAD_REQUEST->value);
     }
 
     /**

@@ -44,6 +44,27 @@ final class PageTest extends TestCase
         self::assertSame(['per_page' => 2, 'has_next' => false, 'unread_count' => 7], $mapped->metadata());
     }
 
+    public function testBoundToWhenThereIsNoNextPageThenKeepsTheItems(): void
+    {
+        /** @Given a cursor page with no next page */
+        $page = Page::from(
+            sort: $this->sort,
+            items: [10],
+            filter: $this->filter,
+            keysOf: static fn(int $element): array => [$element],
+            pagination: Pagination::from(cursor: Token::none(), perPage: 2)
+        );
+
+        /** @When binding it to a sort */
+        $bound = $page->boundTo(sort: Sort::fromExpression(expression: 'id'));
+
+        /** @Then it keeps the items */
+        self::assertSame([10], $bound->items()->toArray());
+
+        /** @And it still has no next page */
+        self::assertNull($bound->next());
+    }
+
     public function testNavigationWhenNoExtraElementThenHasNoNextPage(): void
     {
         /** @Given a keyset pagination with an absent incoming cursor and a page size of two */
@@ -69,6 +90,33 @@ final class PageTest extends TestCase
 
         /** @And the metadata reports no next page in grouped key order (counts and sizes, then the boolean flags) */
         self::assertSame(['per_page' => 2, 'has_next' => false], $page->metadata());
+    }
+
+    public function testBoundToWhenThereIsANextPageThenItsCursorIsBound(): void
+    {
+        /** @Given a sort by identifier */
+        $sort = Sort::fromExpression(expression: 'id');
+
+        /** @And a cursor page with a next page and response metadata */
+        $page = Page::from(
+            sort: $this->sort,
+            items: [10, 20],
+            filter: $this->filter,
+            keysOf: static fn(int $element): array => [$element],
+            pagination: Pagination::from(cursor: Token::none(), perPage: 1)
+        )->withMetadata(metadata: ['currency' => 'BRL']);
+
+        /** @When binding it to the sort */
+        $bound = $page->boundTo(sort: $sort);
+
+        /** @Then the next cursor is the one of the last retained item bound to the sort */
+        self::assertSame(
+            Token::fromKeys(keys: [10])->boundTo(sort: $sort)->toString(),
+            $bound->next()?->cursor()->toString()
+        );
+
+        /** @And the metadata is kept */
+        self::assertSame($page->metadata(), $bound->metadata());
     }
 
     public function testWithMetadataWhenAppliedTwiceThenBothEntriesAreKept(): void

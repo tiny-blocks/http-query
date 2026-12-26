@@ -53,6 +53,10 @@ final readonly class FilterParser
 
         $this->scanner->expect(character: ')');
 
+        if (count($values) > 1 && !$operator->isMultiValued()) {
+            throw FilterExpressionIsInvalid::from(expression: $this->input);
+        }
+
         return Comparison::of(field: $field, values: $values, operator: $operator);
     }
 

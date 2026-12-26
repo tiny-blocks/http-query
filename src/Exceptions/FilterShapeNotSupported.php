@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyBlocks\HttpQuery\Exceptions;
 
 use InvalidArgumentException;
+use TinyBlocks\Http\Code;
 
 /**
  * Raised when an incoming filter is not a comparison or a flat AND group of comparisons.
@@ -19,7 +20,7 @@ final class FilterShapeNotSupported extends InvalidArgumentException implements 
 
     private function __construct()
     {
-        parent::__construct(message: FilterShapeNotSupported::REASON);
+        parent::__construct(message: FilterShapeNotSupported::REASON, code: Code::BAD_REQUEST->value);
     }
 
     /**

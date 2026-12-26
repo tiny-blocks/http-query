@@ -5,9 +5,16 @@ declare(strict_types=1);
 namespace TinyBlocks\HttpQuery\Clause;
 
 use TinyBlocks\HttpQuery\Cursor\Keyset;
+use TinyBlocks\HttpQuery\Exceptions\CursorIsInvalid;
+use TinyBlocks\HttpQuery\Exceptions\FilterColumnNotMapped;
+use TinyBlocks\HttpQuery\Internal\Clause\NullOrder;
+use TinyBlocks\HttpQuery\Internal\Clause\SeekPredicate;
 
 /**
  * Seek predicate assembled from a keyset cursor mapped onto its columns.
+ *
+ * <p>A database orders a null either as the lowest value or as the highest one, and the predicate must follow
+ * the same order. Otherwise a page anchored on a null key repeats or loses rows.</p>
  */
 final readonly class SeekClause implements SqlClause
 {
@@ -16,56 +23,57 @@ final readonly class SeekClause implements SqlClause
     }
 
     /**
-     * Assembles the seek predicate from the keyset cursor and the columns.
+     * Assembles the seek predicate for a database that orders a null as the lowest value.
      *
-     * <p>The predicate is empty on the first page, when the cursor carries no incoming key values.
-     * From the second page on, it renders the row-value comparison selecting the rows ordered
-     * beyond the cursor, every earlier key tied with equality and the next key sought with the
-     * direction operator.</p>
+     * <p>MySQL, MariaDB, SQLite, and SQL Server order a null this way: first when ascending, last when
+     * descending. The predicate is empty on the first page, when the request carries no cursor. From the
+     * second page on, it selects the rows ordered beyond the cursor: the ones beyond its first key, or tied
+     * on that key and beyond the next one, and so on.</p>
      *
      * @param Keyset $keyset The cursor view carrying the effective orders and the incoming cursor.
      * @param FilterColumns $columns The column each ordered field maps to.
-     * @return SeekClause The row-value predicate selecting the rows beyond the cursor.
+     * @return SeekClause The predicate selecting the rows beyond the cursor.
+     * @throws CursorIsInvalid If the cursor is not one value per sort order or was issued for another sort.
+     * @throws FilterColumnNotMapped If an ordered field is absent from the columns.
      */
     public static function from(Keyset $keyset, FilterColumns $columns): SeekClause
     {
-        $orders = $keyset->orders();
-        $cursor = $keyset->cursor();
+        $fragment = SeekPredicate::from(
+            keyset: $keyset,
+            columns: $columns,
+            nullOrder: NullOrder::LOWEST
+        )->toFragment();
 
-        if (is_null($cursor[$orders[0]->field()])) {
-            return new SeekClause(sql: '', parameters: []);
-        }
-
-        $nameTemplate = 'seek_%s';
-        $groupTemplate = '(%s)';
-        $equalityTemplate = '%s = %s';
-        $predicateTemplate = '%s %s %s';
-        $placeholderTemplate = ':%s';
-
-        $parameters = [];
-        $clauses = [];
-        $equalities = [];
-
-        foreach ($orders as $order) {
-            $field = $order->field();
-            $column = $columns->for(field: $field);
-            $name = sprintf($nameTemplate, $field);
-            $bindingTemplate = $column->binding();
-            $bind = sprintf($bindingTemplate, sprintf($placeholderTemplate, $name));
-
-            $parameters[$name] = $cursor[$field];
-            $predicate = sprintf($predicateTemplate, $column->column(), $order->direction()->seekOperator(), $bind);
-            $clauses[] = sprintf($groupTemplate, implode(' AND ', [...$equalities, $predicate]));
-            $equalities[] = sprintf($equalityTemplate, $column->column(), $bind);
-        }
-
-        return new SeekClause(sql: sprintf($groupTemplate, implode(' OR ', $clauses)), parameters: $parameters);
+        return new SeekClause(sql: $fragment->sql(), parameters: $fragment->parameters());
     }
 
     /**
-     * Returns the row-value predicate selecting the rows beyond the cursor.
+     * Assembles the seek predicate for a database that orders a null as the highest value.
      *
-     * @return string The row-value predicate selecting the rows beyond the cursor.
+     * <p>PostgreSQL and Oracle order a null this way: last when ascending, first when descending. Everything
+     * else is as in {@see SeekClause::from()}. The two differ only for a sort column that holds nulls.</p>
+     *
+     * @param Keyset $keyset The cursor view carrying the effective orders and the incoming cursor.
+     * @param FilterColumns $columns The column each ordered field maps to.
+     * @return SeekClause The predicate selecting the rows beyond the cursor.
+     * @throws CursorIsInvalid If the cursor is not one value per sort order or was issued for another sort.
+     * @throws FilterColumnNotMapped If an ordered field is absent from the columns.
+     */
+    public static function withNullsHighest(Keyset $keyset, FilterColumns $columns): SeekClause
+    {
+        $fragment = SeekPredicate::from(
+            keyset: $keyset,
+            columns: $columns,
+            nullOrder: NullOrder::HIGHEST
+        )->toFragment();
+
+        return new SeekClause(sql: $fragment->sql(), parameters: $fragment->parameters());
+    }
+
+    /**
+     * Returns the predicate selecting the rows beyond the cursor.
+     *
+     * @return string The predicate selecting the rows beyond the cursor.
      */
     public function sql(): string
     {

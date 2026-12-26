@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyBlocks\HttpQuery\Exceptions;
 
 use InvalidArgumentException;
+use TinyBlocks\Http\Code;
 
 /**
  * Raised when an incoming sort orders by a field not declared sortable on the schema.
@@ -20,7 +21,7 @@ final class SortFieldNotAllowed extends InvalidArgumentException implements Http
     {
         $template = SortFieldNotAllowed::REASON_TEMPLATE;
 
-        parent::__construct(message: sprintf($template, $field));
+        parent::__construct(message: sprintf($template, $field), code: Code::BAD_REQUEST->value);
     }
 
     /**
