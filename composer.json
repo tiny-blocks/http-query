@@ -4,14 +4,20 @@
     "license": "MIT",
     "type": "library",
     "keywords": [
+        "php",
+        "http",
         "rsql",
+        "sorting",
         "json-api",
+        "filtering",
         "http-query",
         "pagination",
         "link-header",
-        "query-string",
+        "open-source",
         "tiny-blocks",
-        "cursor-pagination"
+        "query-string",
+        "cursor-pagination",
+        "keyset-pagination"
     ],
     "authors": [
         {
