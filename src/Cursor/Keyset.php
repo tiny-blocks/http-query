@@ -63,7 +63,8 @@ final readonly class Keyset
      * Builds the cursor page from the items and an optional ordering-key extractor.
      *
      * <p>When the extractor is omitted, the ordering keys are read from the effective sort fields on
-     * each array-shaped row, so the cursor keys come from the source rows.</p>
+     * each array-shaped row, so the cursor keys come from the source rows. The next cursor is valid only
+     * under the effective sort.</p>
      *
      * @template TElement
      * @param iterable<TElement> $items The items fetched for the page size plus one.
@@ -79,7 +80,7 @@ final readonly class Keyset
             keysOf: ($keysOf ?? SortKeys::from(sort: $this->sort)),
             pagination: $this->pagination,
             preserved: $this->preserved
-        );
+        )->boundTo(sort: $this->sort);
     }
 
     /**
@@ -95,15 +96,16 @@ final readonly class Keyset
     /**
      * Returns the incoming cursor key values keyed by sort field name.
      *
-     * <p>Every effective sort field is present. The value is null when there is no incoming cursor,
-     * that is on the first page.</p>
+     * <p>Every effective sort field is present. Every value is null when there is no incoming cursor,
+     * that is on the first page. A value is also null when the row the cursor anchors on holds a null in
+     * that field, so {@see Keyset::hasCursor()} is what tells the first page apart.</p>
      *
      * @return array<string, mixed> The cursor key values keyed by sort field name.
-     * @throws CursorIsInvalid If the decoded value count does not match the number of sort orders.
+     * @throws CursorIsInvalid If the cursor is not one value per sort order or was issued for another sort.
      */
     public function cursor(): array
     {
-        return $this->pagination->cursor()->keyedBy(fields: $this->sort->fields());
+        return $this->pagination->cursor()->boundTo(sort: $this->sort)->keyedBy(fields: $this->sort->fields());
     }
 
     /**
@@ -114,5 +116,15 @@ final readonly class Keyset
     public function orders(): array
     {
         return $this->sort->orders();
+    }
+
+    /**
+     * Tells whether the request carries an incoming cursor.
+     *
+     * @return bool True from the second page on, false on the first page.
+     */
+    public function hasCursor(): bool
+    {
+        return !$this->pagination->cursor()->isAbsent();
     }
 }

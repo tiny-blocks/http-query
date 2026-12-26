@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyBlocks\HttpQuery\Exceptions;
 
 use InvalidArgumentException;
+use TinyBlocks\Http\Code;
 
 /**
  * Raised when an RSQL filter expression cannot be parsed into the filter tree.
@@ -19,7 +20,7 @@ final class FilterExpressionIsInvalid extends InvalidArgumentException implement
 
     private function __construct()
     {
-        parent::__construct(message: FilterExpressionIsInvalid::REASON);
+        parent::__construct(message: FilterExpressionIsInvalid::REASON, code: Code::BAD_REQUEST->value);
     }
 
     /**

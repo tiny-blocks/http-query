@@ -126,6 +126,26 @@ final readonly class Page
     }
 
     /**
+     * Returns a copy of the cursor page whose next cursor is valid only under the given sort.
+     *
+     * @param Sort $sort The effective sort the ordering key values belong to.
+     * @return Page<TValue> A copy carrying the bound next cursor, preserving the items and the page size.
+     */
+    public function boundTo(Sort $sort): Page
+    {
+        return new Page(
+            sort: $this->sort,
+            items: $this->items,
+            filter: $this->filter,
+            hasNext: $this->hasNext,
+            preserved: $this->preserved,
+            nextCursor: $this->nextCursor->boundTo(sort: $sort),
+            pagination: $this->pagination,
+            extraMetadata: $this->extraMetadata
+        );
+    }
+
+    /**
      * Tells whether a next page exists.
      *
      * @return bool True when a next page exists.

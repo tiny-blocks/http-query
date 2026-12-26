@@ -88,4 +88,16 @@ final class PaginationTest extends TestCase
         /** @And its cursor renders the incoming token */
         self::assertSame('abc', $pagination->cursor()->toString());
     }
+
+    public function testToQueryStringWhenTokenUsesTheStandardAlphabetThenPercentEncodesIt(): void
+    {
+        /** @Given a cursor pagination built from an incoming token written with the standard Base64 alphabet */
+        $pagination = Pagination::from(cursor: Token::from(token: 'WyI+Pz8iXQ=='), perPage: 20);
+
+        /** @When rendering its query string */
+        $actual = $pagination->toQueryString();
+
+        /** @Then the reserved characters of the token are percent-encoded */
+        self::assertSame('page[cursor]=WyI%2BPz8iXQ%3D%3D&page[size]=20', $actual);
+    }
 }

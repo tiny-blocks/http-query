@@ -4,12 +4,19 @@ declare(strict_types=1);
 
 namespace TinyBlocks\HttpQuery\Clause;
 
+use TinyBlocks\HttpQuery\Internal\Clause\Fragments;
+use TinyBlocks\HttpQuery\LogicalOperator;
+
 /**
  * Conjunction of SQL clauses, joining the non-empty ones with AND.
+ *
+ * <p>Every placeholder of the conjunction is unique. When a clause binds a name an earlier clause already
+ * bound, the name is replaced by a free one in the SQL and in the parameters of the later clause, so each
+ * clause keeps its own value whatever the order.</p>
  */
 final readonly class Every implements SqlClause
 {
-    private function __construct(private array $clauses)
+    private function __construct(private string $sql, private array $parameters)
     {
     }
 
@@ -21,26 +28,35 @@ final readonly class Every implements SqlClause
      */
     public static function of(SqlClause ...$clauses): Every
     {
-        return new Every(clauses: $clauses);
+        $fragments = array_map(
+            static fn(SqlClause $clause): Fragment => Fragment::of(
+                sql: $clause->isEmpty() ? '' : $clause->sql(),
+                parameters: $clause->parameters()
+            ),
+            $clauses
+        );
+        $fragment = Fragments::createFrom(elements: $fragments)->joinedBy(operator: LogicalOperator::AND);
+
+        return new Every(sql: $fragment->sql(), parameters: $fragment->parameters());
     }
 
     public function sql(): string
     {
-        $present = array_filter($this->clauses, static fn(SqlClause $clause): bool => !$clause->isEmpty());
-
-        return implode(' AND ', array_map(static fn(SqlClause $clause): string => $clause->sql(), $present));
+        return $this->sql;
     }
 
     public function isEmpty(): bool
     {
-        return $this->sql() === '';
+        return $this->sql === '';
     }
 
+    /**
+     * Returns the values bound to the conjunction placeholders.
+     *
+     * @return array<string, mixed> The values bound to the conjunction placeholders.
+     */
     public function parameters(): array
     {
-        return array_merge(
-            [],
-            ...array_map(static fn(SqlClause $clause): array => $clause->parameters(), $this->clauses)
-        );
+        return $this->parameters;
     }
 }

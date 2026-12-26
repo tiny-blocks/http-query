@@ -20,7 +20,7 @@ parameters:
           path: src/Sort.php
         - identifier: return.type
           path: src/Sort.php
-        # The sortable fields are a list of strings carried on the schema constructor.
+        # The preserved parameter names are carried on the schema constructor.
         - identifier: missingType.iterableValue
           path: src/Schema.php
         # The validated conjunction is a list of comparisons produced by the shape walker.
@@ -31,11 +31,25 @@ parameters:
           path: src/Internal/Rsql/Renderer.php
         - identifier: match.unhandled
           path: src/Internal/FilterRenderer.php
-        # The combined clauses are a list of SqlClause carried on a value-object constructor.
+        # The filters to render are a list of nodes, the child filters of a group or the validated comparisons.
+        - identifier: missingType.iterableValue
+          path: src/Internal/FilterRenderer.php
+        - identifier: argument.type
+          path: src/Internal/FilterRenderer.php
+        # The bound parameters are a map of placeholder to value carried on a value-object constructor.
         - identifier: missingType.iterableValue
           path: src/Clause/Every.php
-        - identifier: argument.type
+        - identifier: return.type
           path: src/Clause/Every.php
+        # The placeholder names already bound are a map of name to name, as are their replacements.
+        - identifier: missingType.iterableValue
+          path: src/Internal/Clause/Placeholders.php
+        - identifier: missingType.iterableValue
+          path: src/Internal/Clause/PlaceholderRenaming.php
+        - identifier: argument.type
+          path: src/Internal/Clause/PlaceholderRenaming.php
+        - identifier: offsetAccess.invalidOffset
+          path: src/Internal/Clause/PlaceholderRenaming.php
         # The column mapping is a map of field to FilterColumn carried on a value-object constructor.
         - identifier: missingType.iterableValue
           path: src/Clause/FilterColumns.php
@@ -67,6 +81,9 @@ parameters:
           path: src/Offset/Criteria.php
         - identifier: return.type
           path: src/Offset/Criteria.php
+        # The sortable fields are a list of strings carried on a value-object collaborator.
+        - identifier: missingType.iterableValue
+          path: src/Internal/SortableFields.php
         # The permitted operators and values are lists carried on a value-object collaborator.
         - identifier: missingType.iterableValue
           path: src/Internal/AllowedField.php
@@ -85,7 +102,7 @@ parameters:
           path: src/Internal/Rendering.php
         # Cursor key values are opaque, decoded scalars carried on a constructor parameter.
         - identifier: missingType.iterableValue
-          path: src/Cursor/Token.php
+          path: src/Internal/Cursor/CursorPayload.php
         # The cursor codec encodes and decodes opaque key values whose types are not known.
         - identifier: missingType.iterableValue
           path: src/Internal/Cursor/CursorCodec.php
@@ -101,4 +118,7 @@ parameters:
         # The constant clause fixture returns the raw parameters it was built with.
         - identifier: return.type
           path: tests/Models/ConstantSqlClause.php
+        # The exception a request or a declaration raises is a class name bound by a data provider.
+        - identifier: argument.type
+          path: tests/Unit/FailureCodeTest.php
     reportUnmatchedIgnoredErrors: true

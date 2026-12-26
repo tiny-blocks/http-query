@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace TinyBlocks\HttpQuery\Cursor;
 
 use TinyBlocks\HttpQuery\Exceptions\CursorIsInvalid;
-use TinyBlocks\HttpQuery\Internal\Cursor\CursorCodec;
+use TinyBlocks\HttpQuery\Internal\Cursor\CursorPayload;
+use TinyBlocks\HttpQuery\Sort;
 
 /**
  * Opaque, URI-safe token wrapping the ordering key values of a keyset (cursor) page.
@@ -13,10 +14,13 @@ use TinyBlocks\HttpQuery\Internal\Cursor\CursorCodec;
  * <p>A token is built either from an incoming string (decoded on demand) or from the last-seen
  * ordering key values (encoded on demand). The string is the only form that travels in the query
  * string, the key values are the form the consumer feeds back to the store.</p>
+ *
+ * <p>A token bound to a sort carries a short signature of it, never the sort itself, and is refused under any
+ * other sort. A token that carries no signature is accepted under every sort with as many fields as keys.</p>
  */
 final readonly class Token
 {
-    private function __construct(private ?array $keys, private ?string $token)
+    private function __construct(private string $token, private ?CursorPayload $payload)
     {
     }
 
@@ -28,7 +32,7 @@ final readonly class Token
      */
     public static function from(string $token): Token
     {
-        return new Token(keys: null, token: $token);
+        return new Token(token: $token, payload: null);
     }
 
     /**
@@ -38,7 +42,7 @@ final readonly class Token
      */
     public static function none(): Token
     {
-        return new Token(keys: null, token: null);
+        return new Token(token: '', payload: null);
     }
 
     /**
@@ -49,7 +53,27 @@ final readonly class Token
      */
     public static function fromKeys(array $keys): Token
     {
-        return new Token(keys: $keys, token: null);
+        return new Token(token: '', payload: CursorPayload::from(keys: $keys));
+    }
+
+    /**
+     * Returns the Token valid only under the given sort.
+     *
+     * <p>The string of a token received from a client is kept as it came. An absent token stays absent.</p>
+     *
+     * @param Sort $sort The effective sort the key values belong to.
+     * @return Token A copy valid only under the sort.
+     * @throws CursorIsInvalid If the wrapped token cannot be decoded or was issued for another sort.
+     */
+    public function boundTo(Sort $sort): Token
+    {
+        if ($this->isAbsent()) {
+            return $this;
+        }
+
+        $payload = ($this->payload ?? CursorPayload::decode(token: $this->token));
+
+        return new Token(token: $this->token, payload: $payload->boundTo(sort: $sort));
     }
 
     /**
@@ -85,15 +109,11 @@ final readonly class Token
      */
     public function toArray(): array
     {
-        if (!is_null($this->keys)) {
-            return array_values($this->keys);
-        }
-
-        if (is_null($this->token) || $this->token === '') {
+        if ($this->isAbsent()) {
             return [];
         }
 
-        return CursorCodec::decode(token: $this->token);
+        return ($this->payload ?? CursorPayload::decode(token: $this->token))->keys();
     }
 
     /**
@@ -103,11 +123,7 @@ final readonly class Token
      */
     public function isAbsent(): bool
     {
-        return match (true) {
-            !is_null($this->keys) => false,
-            is_null($this->token) => true,
-            default               => $this->token === ''
-        };
+        return is_null($this->payload) && $this->token === '';
     }
 
     /**
@@ -117,14 +133,6 @@ final readonly class Token
      */
     public function toString(): string
     {
-        if (!is_null($this->token)) {
-            return $this->token;
-        }
-
-        if (is_null($this->keys)) {
-            return '';
-        }
-
-        return CursorCodec::encode(keys: $this->keys);
+        return $this->token === '' ? ($this->payload?->encode() ?? '') : $this->token;
     }
 }

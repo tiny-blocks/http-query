@@ -57,6 +57,6 @@ final readonly class Pagination implements PaginationContract
 
         $template = 'page[cursor]=%s&%s';
 
-        return sprintf($template, $token, $size);
+        return sprintf($template, rawurlencode($token), $size);
     }
 }

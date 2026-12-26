@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyBlocks\HttpQuery\Exceptions;
 
 use InvalidArgumentException;
+use TinyBlocks\Http\Code;
 use TinyBlocks\HttpQuery\Operator;
 
 /**
@@ -21,7 +22,7 @@ final class FilterOperatorNotAllowed extends InvalidArgumentException implements
     {
         $template = FilterOperatorNotAllowed::REASON_TEMPLATE;
 
-        parent::__construct(message: sprintf($template, $operator->value, $field));
+        parent::__construct(message: sprintf($template, $operator->value, $field), code: Code::BAD_REQUEST->value);
     }
 
     /**

@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace TinyBlocks\HttpQuery;
 
-use TinyBlocks\Collection\Collection;
-use TinyBlocks\Collection\KeyPreservation;
 use TinyBlocks\HttpQuery\Exceptions\SortExpressionIsInvalid;
 use TinyBlocks\HttpQuery\Internal\SortToken;
 
@@ -17,7 +15,7 @@ use TinyBlocks\HttpQuery\Internal\SortToken;
  */
 final readonly class Sort
 {
-    private function __construct(private array $orders)
+    private function __construct(private array $fields, private array $orders, private string $expression)
     {
     }
 
@@ -36,15 +34,16 @@ final readonly class Sort
         $trimmed = trim($expression);
 
         if ($trimmed === '') {
-            return new Sort(orders: []);
+            return new Sort(fields: [], orders: [], expression: '');
         }
 
         $orders = array_map(
             static fn(string $token): Order => SortToken::from(token: $token, expression: $expression)->toOrder(),
             explode(',', $trimmed)
         );
+        $fields = array_map(static fn(Order $order): string => $order->field(), $orders);
 
-        return new Sort(orders: $orders);
+        return new Sort(fields: $fields, orders: $orders, expression: $trimmed);
     }
 
     /**
@@ -54,12 +53,7 @@ final readonly class Sort
      */
     public function fields(): array
     {
-        /** @var Collection<Order> $orders */
-        $orders = Collection::createFrom(elements: $this->orders);
-
-        return $orders
-            ->map(transformations: static fn(Order $order): string => $order->field())
-            ->toArray(keyPreservation: KeyPreservation::DISCARD);
+        return $this->fields;
     }
 
     /**
@@ -89,11 +83,6 @@ final readonly class Sort
      */
     public function toExpression(): string
     {
-        /** @var Collection<Order> $orders */
-        $orders = Collection::createFrom(elements: $this->orders);
-
-        return $orders
-            ->map(transformations: static fn(Order $order): string => $order->toExpression())
-            ->joinToString(separator: ',');
+        return $this->expression;
     }
 }

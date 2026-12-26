@@ -8,6 +8,7 @@ use TinyBlocks\HttpQuery\Comparison;
 use TinyBlocks\HttpQuery\Exceptions\FilterColumnNotMapped;
 use TinyBlocks\HttpQuery\Filter;
 use TinyBlocks\HttpQuery\Internal\FilterRenderer;
+use TinyBlocks\HttpQuery\LogicalOperator;
 
 /**
  * Predicate assembled from comparisons mapped onto their columns.
@@ -32,17 +33,11 @@ final readonly class Filters implements SqlClause
      */
     public static function from(FilterColumns $columns, array $comparisons, OperatorRenderer ...$renderers): Filters
     {
-        $rendering = FilterRenderer::from($columns, ...$renderers);
-        $parameters = [];
-        $fragments = [];
+        $fragment = FilterRenderer::from($columns, ...$renderers)
+            ->fragments(offset: 0, filters: $comparisons)
+            ->joinedBy(operator: LogicalOperator::AND);
 
-        foreach ($comparisons as $comparison) {
-            $fragment = $rendering->comparison(offset: count($parameters), comparison: $comparison);
-            $fragments[] = $fragment->sql();
-            $parameters = [...$parameters, ...$fragment->parameters()];
-        }
-
-        return new Filters(sql: implode(' AND ', $fragments), parameters: $parameters);
+        return new Filters(sql: $fragment->sql(), parameters: $fragment->parameters());
     }
 
     /**

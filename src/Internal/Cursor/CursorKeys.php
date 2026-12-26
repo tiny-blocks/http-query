@@ -33,7 +33,8 @@ final readonly class CursorKeys
     public function permit(Sort $sort, Token $cursor): Token
     {
         $fields = $sort->fields();
-        $keys = $cursor->keyedBy(fields: $fields);
+        $bound = $cursor->boundTo(sort: $sort);
+        $keys = $bound->keyedBy(fields: $fields);
 
         foreach ($fields as $field) {
             $kind = ($this->kinds[$field] ?? null);
@@ -43,6 +44,6 @@ final readonly class CursorKeys
             }
         }
 
-        return $cursor;
+        return $bound;
     }
 }

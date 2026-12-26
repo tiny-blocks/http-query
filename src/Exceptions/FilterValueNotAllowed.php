@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyBlocks\HttpQuery\Exceptions;
 
 use InvalidArgumentException;
+use TinyBlocks\Http\Code;
 use TinyBlocks\HttpQuery\ValueKind;
 
 /**
@@ -21,7 +22,7 @@ final class FilterValueNotAllowed extends InvalidArgumentException implements Ht
 
     private function __construct(string $reason)
     {
-        parent::__construct(message: $reason);
+        parent::__construct(message: $reason, code: Code::BAD_REQUEST->value);
     }
 
     /**

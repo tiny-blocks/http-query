@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Test\TinyBlocks\HttpQuery\Unit\Cursor;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionMethod;
 use TinyBlocks\HttpQuery\Cursor\Token;
 use TinyBlocks\HttpQuery\Exceptions\CursorIsInvalid;
 use TinyBlocks\HttpQuery\Internal\Cursor\CursorCodec;
+use TinyBlocks\HttpQuery\Sort;
 
 final class TokenTest extends TestCase
 {
@@ -35,6 +37,19 @@ final class TokenTest extends TestCase
 
         /** @Then it reports itself as absent */
         self::assertTrue($isAbsent);
+    }
+
+    public function testBoundToWhenTokenIsAbsentThenStaysAbsent(): void
+    {
+        /** @Given an absent token */
+        $token = Token::none();
+
+        /** @When binding it to a sort */
+        $bound = $token->boundTo(sort: Sort::fromExpression(expression: 'id'));
+
+        /** @Then it stays absent */
+        self::assertTrue($bound->isAbsent());
+        self::assertSame('', $bound->toString());
     }
 
     public function testFromWhenNonEmptyTokenGivenThenIsPresent(): void
@@ -91,6 +106,21 @@ final class TokenTest extends TestCase
         self::assertSame(['2024-01-01', 42], $keys);
     }
 
+    public function testBoundToWhenKeysGivenThenTheTokenCarriesTheSort(): void
+    {
+        /** @Given a token built from key values */
+        $token = Token::fromKeys(keys: ['2026-01-15', 7]);
+
+        /** @When binding it to a sort */
+        $bound = $token->boundTo(sort: Sort::fromExpression(expression: '-created_at,id'));
+
+        /** @Then its string differs from the unbound one */
+        self::assertNotSame($token->toString(), $bound->toString());
+
+        /** @And it still decodes to the same key values */
+        self::assertSame(['2026-01-15', 7], Token::from(token: $bound->toString())->toArray());
+    }
+
     public function testKeyedByWhenKeysPresentThenValuesAreKeyedByField(): void
     {
         /** @Given a token backed by ordering key values */
@@ -115,6 +145,36 @@ final class TokenTest extends TestCase
         self::assertSame('WyI-Pj4_Pz8iXQ', $rendered);
     }
 
+    public function testBoundToWhenReceivedWithoutASortThenAcceptsAnySort(): void
+    {
+        /** @Given the string of a token that carries no sort, as every release up to 3.4.0 issued them */
+        $received = 'WyIyMDI2LTAxLTE1VDEwOjMwOjAwWiIsMl0';
+
+        /** @When a token wrapping that string is bound to a sort */
+        $bound = Token::from(token: $received)->boundTo(sort: Sort::fromExpression(expression: '-created_at,id'));
+
+        /** @Then the string is kept as it came */
+        self::assertSame($received, $bound->toString());
+
+        /** @And its key values are kept */
+        self::assertSame(['2026-01-15T10:30:00Z', 2], $bound->toArray());
+    }
+
+    public function testBoundToWhenReceivedForTheSameSortThenKeepsTheString(): void
+    {
+        /** @Given the string of a token bound to a sort */
+        $received = Token::fromKeys(keys: [7])->boundTo(sort: Sort::fromExpression(expression: '-id'))->toString();
+
+        /** @When a token wrapping that string is bound to the same sort */
+        $bound = Token::from(token: $received)->boundTo(sort: Sort::fromExpression(expression: '-id'));
+
+        /** @Then the string is kept as it came */
+        self::assertSame($received, $bound->toString());
+
+        /** @And the key values are kept */
+        self::assertSame(['id' => 7], $bound->keyedBy(fields: ['id']));
+    }
+
     public function testKeyedByWhenCountMismatchesThenThrowsCursorIsInvalid(): void
     {
         /** @Given a token backed by a single key value */
@@ -127,6 +187,20 @@ final class TokenTest extends TestCase
         $token->keyedBy(fields: ['created_at', 'id']);
     }
 
+    #[DataProvider('forgedPayloads')]
+    public function testToArrayWhenPayloadIsForgedThenThrowsCursorIsInvalid(string $payload): void
+    {
+        /** @Given a payload no release ever encodes */
+
+        /** @Then an exception indicating the cursor is invalid is raised */
+        $this->expectException(CursorIsInvalid::class);
+        $this->expectExceptionCode(400);
+        $this->expectExceptionMessage('Cursor token is invalid and could not be decoded.');
+
+        /** @When reading the key values of a token carrying it */
+        Token::from(token: base64_encode($payload))->toArray();
+    }
+
     public function testFromKeysWhenKeysAreGappedThenDecodesToAReindexedList(): void
     {
         /** @Given a token backed by ordering key values held under gapped integer keys */
@@ -137,6 +211,27 @@ final class TokenTest extends TestCase
 
         /** @Then it yields the values as a zero-based list */
         self::assertSame(['x', 'y'], $keys);
+    }
+
+    #[DataProvider('otherSorts')]
+    public function testBoundToWhenIssuedForAnotherSortThenThrowsCursorIsInvalid(string $expression): void
+    {
+        /** @Given a sort expression other than the one the token was issued for */
+
+        /** @And a token wrapping the string of one issued for a descending creation time */
+        $token = Token::from(
+            token: Token::fromKeys(keys: ['2026-01-15', 7])
+                ->boundTo(sort: Sort::fromExpression(expression: '-created_at,id'))
+                ->toString()
+        );
+
+        /** @Then an exception indicating the token belongs to another sort is raised */
+        $this->expectException(CursorIsInvalid::class);
+        $this->expectExceptionCode(400);
+        $this->expectExceptionMessage('Cursor token was issued for another sort.');
+
+        /** @When binding it to the other sort */
+        $token->boundTo(sort: Sort::fromExpression(expression: $expression));
     }
 
     public function testToArrayWhenTokenDecodesToObjectThenThrowsCursorIsInvalid(): void
@@ -163,6 +258,31 @@ final class TokenTest extends TestCase
 
         /** @When decoding the token into key values */
         $token->toArray();
+    }
+
+    #[DataProvider('tokensInTheStandardAlphabet')]
+    public function testToArrayWhenTokenUsesTheStandardAlphabetThenDecodesTheKeys(string $token, array $keys): void
+    {
+        /** @Given a token written with the standard Base64 alphabet and padding */
+
+        /** @When reading its key values */
+        $actual = Token::from(token: $token)->toArray();
+
+        /** @Then the key values are decoded */
+        self::assertSame($keys, $actual);
+    }
+
+    #[DataProvider('tokensOutsideTheAlphabet')]
+    public function testToArrayWhenTokenLeavesTheAlphabetThenThrowsCursorIsInvalid(string $token): void
+    {
+        /** @Given a token carrying a character outside the alphabet or misplaced padding */
+
+        /** @Then an exception indicating the cursor is invalid is raised */
+        $this->expectException(CursorIsInvalid::class);
+        $this->expectExceptionCode(400);
+
+        /** @When reading its key values */
+        Token::from(token: $token)->toArray();
     }
 
     public function testFromKeysWhenRoundTrippedThroughTokenThenYieldsTheOriginalKeys(): void
@@ -228,5 +348,50 @@ final class TokenTest extends TestCase
 
         /** @When decoding the token into key values */
         $token->toArray();
+    }
+
+    public static function otherSorts(): array
+    {
+        return [
+            'Other field'        => ['expression' => '-updated_at,id'],
+            'Swapped fields'     => ['expression' => 'id,-created_at'],
+            'Reversed direction' => ['expression' => 'created_at,id']
+        ];
+    }
+
+    public static function forgedPayloads(): array
+    {
+        return [
+            'Null'                     => ['payload' => 'null'],
+            'Not JSON'                 => ['payload' => 'nope'],
+            'Map of keys'              => ['payload' => '{"1":7}'],
+            'Nested key'               => ['payload' => '["e9ca40df",[[1]]]'],
+            'Map of bound keys'        => ['payload' => '["e9ca40df",{"1":7}]'],
+            'Signature is a number'    => ['payload' => '[5,[7]]'],
+            'Signature is not present' => ['payload' => '[null,[7]]']
+        ];
+    }
+
+    public static function tokensOutsideTheAlphabet(): array
+    {
+        return [
+            'Inner space'         => ['token' => 'WzEw XQ'],
+            'Leading space'       => ['token' => ' WzEwXQ'],
+            'Trailing space'      => ['token' => 'WzEwXQ '],
+            'Trailing newline'    => ['token' => "WzEwXQ\n"],
+            'Carriage return'     => ['token' => "WzEw\r\nXQ"],
+            'Padding in front'    => ['token' => '=WzEwXQ'],
+            'Padding in excess'   => ['token' => 'WzEwXQ==='],
+            'Nothing but padding' => ['token' => '==']
+        ];
+    }
+
+    public static function tokensInTheStandardAlphabet(): array
+    {
+        return [
+            'Plus'    => ['token' => 'WyI+Pj4iXQ==', 'keys' => ['>>>']],
+            'Slash'   => ['token' => 'WyI/Pz8iXQ==', 'keys' => ['???']],
+            'Padding' => ['token' => 'WzEwXQ==', 'keys' => [10]]
+        ];
     }
 }

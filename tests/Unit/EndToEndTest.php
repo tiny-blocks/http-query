@@ -101,7 +101,7 @@ final class EndToEndTest extends TestCase
             ],
             'links' => [
                 'self' => sprintf($template, $base, $token),
-                'next' => sprintf($template, $base, Token::fromKeys(keys: [20])->toString())
+                'next' => sprintf($template, $base, 'WyJlOWNhNDBkZiIsWzIwXV0')
             ]
         ], json_decode($response->getBody()->getContents(), true));
     }
@@ -187,7 +187,9 @@ final class EndToEndTest extends TestCase
                 'next' => sprintf(
                     $nextTemplate,
                     $base,
-                    Token::fromKeys(keys: ['2026-01-15T10:30:00Z', '0b6f4a52-2c1d-4f7e-9a3b-5d8e1c2f4a6b'])->toString()
+                    Token::fromKeys(keys: ['2026-01-15T10:30:00Z', '0b6f4a52-2c1d-4f7e-9a3b-5d8e1c2f4a6b'])
+                        ->boundTo(sort: Sort::fromExpression(expression: 'created_at,id'))
+                        ->toString()
                 )
             ]
         ], json_decode($response->getBody()->getContents(), true));
@@ -297,7 +299,7 @@ final class EndToEndTest extends TestCase
             ],
             'links' => [
                 'self' => sprintf($selfTemplate, $base),
-                'next' => sprintf($nextTemplate, $base, Token::fromKeys(keys: ['2026-01-15T10:30:00Z', 2])->toString())
+                'next' => sprintf($nextTemplate, $base, 'WyI1ZWExZjg4MyIsWyIyMDI2LTAxLTE1VDEwOjMwOjAwWiIsMl1d')
             ]
         ], json_decode($response->getBody()->getContents(), true));
     }
@@ -479,7 +481,7 @@ final class EndToEndTest extends TestCase
             ],
             'links' => [
                 'self' => sprintf($selfTemplate, $base),
-                'next' => sprintf($nextTemplate, $base, Token::fromKeys(keys: [10])->toString())
+                'next' => sprintf($nextTemplate, $base, 'WyJlOWNhNDBkZiIsWzEwXV0')
             ]
         ], json_decode($response->getBody()->getContents(), true));
     }
@@ -564,7 +566,7 @@ final class EndToEndTest extends TestCase
         /** @Then the self and next relations preserve the released slot */
         self::assertSame(implode(', ', [
             sprintf($selfTemplate, $base),
-            sprintf($nextTemplate, $base, Token::fromKeys(keys: [10])->toString())
+            sprintf($nextTemplate, $base, 'WyJlOWNhNDBkZiIsWzEwXV0')
         ]), $header);
     }
 

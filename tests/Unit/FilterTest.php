@@ -376,6 +376,21 @@ final class FilterTest extends TestCase
         );
     }
 
+    public function testFromQueryWhenListCarriesOneValueThenSingleValuedOperatorAcceptsIt(): void
+    {
+        /** @Given a query carrying a list of one value on a single-valued operator */
+        $query = Query::from(parameters: ['filter' => 'status==(paid)']);
+
+        /** @When building the criteria from the query */
+        $comparisons = Criteria::fromQuery(schema: $this->schema, request: $query)->comparisons();
+
+        /** @Then the comparison carries that value */
+        self::assertEquals(
+            [Comparison::of(field: 'status', values: ['paid'], operator: Operator::EQUAL)],
+            $comparisons
+        );
+    }
+
     public function testFromQueryWhenOperatorNotAllowedThenThrowsFilterOperatorNotAllowed(): void
     {
         /** @Given a schema allowing the status field under equality only */
@@ -529,6 +544,13 @@ final class FilterTest extends TestCase
     public static function malformedExpressionCases(): array
     {
         return [
+            'List on equal'            => ['expression' => 'status==(paid,open)'],
+            'List on prefix'           => ['expression' => 'status=sw=(paid,open)'],
+            'List on less than'        => ['expression' => 'status=lt=(paid,open)'],
+            'List on not equal'        => ['expression' => 'status!=(paid,open)'],
+            'List on greater than'     => ['expression' => 'status=gt=(paid,open)'],
+            'List on at most'          => ['expression' => 'status=le=(paid,open)'],
+            'List on at least'         => ['expression' => 'status=ge=(paid,open)'],
             'No operator'              => ['expression' => 'status'],
             'Empty value'              => ['expression' => 'status=='],
             'Backslash at the end'     => ['expression' => 'name=="a\\'],
