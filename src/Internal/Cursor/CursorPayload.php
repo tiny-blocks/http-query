@@ -29,7 +29,7 @@ final readonly class CursorPayload
 
         if (
             !array_is_list($decoded->keys)
-            || array_any($decoded->keys, static fn(mixed $key): bool => is_array($key))
+            || !array_all($decoded->keys, static fn(mixed $key): bool => CursorValue::from(value: $key)->isBindable())
         ) {
             throw CursorIsInvalid::from(token: $token);
         }
@@ -44,9 +44,9 @@ final readonly class CursorPayload
 
     public function encode(): string
     {
-        return CursorCodec::encode(
-            payload: is_null($this->signature) ? $this->keys : [$this->signature, $this->keys]
-        );
+        $keys = array_map(static fn(mixed $key): mixed => CursorValue::from(value: $key)->encodable(), $this->keys);
+
+        return CursorCodec::encode(payload: is_null($this->signature) ? $keys : [$this->signature, $keys]);
     }
 
     public function boundTo(Sort $sort): CursorPayload

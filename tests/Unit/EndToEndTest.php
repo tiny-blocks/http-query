@@ -35,10 +35,10 @@ final class EndToEndTest extends TestCase
         $criteria = OffsetCriteria::fromQuery(schema: $schema, request: $query);
 
         /** @And the base URI the navigation links render against */
-        $base = '/v1/orders?filter=status==paid;total=ge=100&sort=-created_at,id';
+        $base = '/v1/orders?filter=status==paid%3Btotal=ge=100&sort=-created_at%2Cid';
 
         /** @And the navigation link template rendered per page number */
-        $template = '%s&page[number]=%d&page[size]=20';
+        $template = '%s&page%%5Bnumber%%5D=%d&page%%5Bsize%%5D=20';
 
         /** @And the third page of a 480-element result built from the criteria */
         $page = $criteria->page(items: ['a', 'b'], total: 480);
@@ -87,7 +87,7 @@ final class EndToEndTest extends TestCase
         $base = '/v1/orders?sort=id';
 
         /** @And the keyset link template rendered per cursor */
-        $template = '%s&page[cursor]=%s&page[size]=2';
+        $template = '%s&page%%5Bcursor%%5D=%s&page%%5Bsize%%5D=2';
 
         /** @When rendering the cursor page as a JSON:API response over the orders base URI */
         $response = $page->toResponse(baseUri: '/v1/orders');
@@ -125,10 +125,10 @@ final class EndToEndTest extends TestCase
         $criteria = OffsetCriteria::fromQuery(schema: $schema, request: $query);
 
         /** @And the base URI the relations render against */
-        $base = '/v1/orders?filter=status==paid;total=ge=100&sort=-created_at,id';
+        $base = '/v1/orders?filter=status==paid%3Btotal=ge=100&sort=-created_at%2Cid';
 
         /** @And the Link header template rendered per relation */
-        $template = '<%s&page[number]=%d&page[size]=20>; rel="%s"';
+        $template = '<%s&page%%5Bnumber%%5D=%d&page%%5Bsize%%5D=20>; rel="%s"';
 
         /** @When rendering the page as a JSON:API response and reading its RFC 8288 Link header line */
         $header = $criteria->page(items: [], total: 480)->toResponse(baseUri: '/v1/orders')->getHeaderLine('Link');
@@ -158,13 +158,13 @@ final class EndToEndTest extends TestCase
         $query = Query::from(parameters: ['sort' => 'created_at', 'page' => ['size' => '1']]);
 
         /** @And the base URI carrying the sort completed by the identifier */
-        $base = '/v1/clients?sort=created_at,id';
+        $base = '/v1/clients?sort=created_at%2Cid';
 
         /** @And the self link template */
-        $selfTemplate = '%s&page[size]=1';
+        $selfTemplate = '%s&page%%5Bsize%%5D=1';
 
         /** @And the next link template rendered per cursor */
-        $nextTemplate = '%s&page[cursor]=%s&page[size]=1';
+        $nextTemplate = '%s&page%%5Bcursor%%5D=%s&page%%5Bsize%%5D=1';
 
         /** @When rendering the cursor page built through the keyset view as a JSON:API response */
         $response = CursorCriteria::fromQuery(schema: $schema, request: $query)
@@ -204,10 +204,10 @@ final class EndToEndTest extends TestCase
         $query = Query::from(parameters: ['sort' => '-created_at', 'page' => ['size' => '1']]);
 
         /** @And the base URI carrying the sort completed by the identifier in its descending direction */
-        $base = '/v1/orders?sort=-created_at,-id';
+        $base = '/v1/orders?sort=-created_at%2C-id';
 
         /** @And the navigation link template rendered per page number */
-        $template = '%s&page[number]=%d&page[size]=1';
+        $template = '%s&page%%5Bnumber%%5D=%d&page%%5Bsize%%5D=1';
 
         /** @When rendering the first page of a two-element result as a JSON:API response */
         $response = OffsetCriteria::fromQuery(schema: $schema, request: $query)
@@ -256,10 +256,10 @@ final class EndToEndTest extends TestCase
                 'has_previous' => false
             ],
             'links' => [
-                'self'  => '/v1/overrides?page[number]=1&page[size]=1',
-                'first' => '/v1/overrides?page[number]=1&page[size]=1',
-                'next'  => '/v1/overrides?page[number]=2&page[size]=1',
-                'last'  => '/v1/overrides?page[number]=2&page[size]=1'
+                'self'  => '/v1/overrides?page%5Bnumber%5D=1&page%5Bsize%5D=1',
+                'first' => '/v1/overrides?page%5Bnumber%5D=1&page%5Bsize%5D=1',
+                'next'  => '/v1/overrides?page%5Bnumber%5D=2&page%5Bsize%5D=1',
+                'last'  => '/v1/overrides?page%5Bnumber%5D=2&page%5Bsize%5D=1'
             ]
         ], json_decode($response->getBody()->getContents(), true));
     }
@@ -276,10 +276,10 @@ final class EndToEndTest extends TestCase
         $base = '/v1/orders?sort=-created_at';
 
         /** @And the self link template */
-        $selfTemplate = '%s&page[size]=1';
+        $selfTemplate = '%s&page%%5Bsize%%5D=1';
 
         /** @And the next link template rendered per cursor */
-        $nextTemplate = '%s&page[cursor]=%s&page[size]=1';
+        $nextTemplate = '%s&page%%5Bcursor%%5D=%s&page%%5Bsize%%5D=1';
 
         /** @When rendering the cursor page built through the keyset view as a JSON:API response */
         $response = CursorCriteria::fromQuery(schema: $schema, request: $query)
@@ -316,7 +316,7 @@ final class EndToEndTest extends TestCase
         $base = '/v1/orders?sort=-created_at';
 
         /** @And the navigation link template rendered per page number */
-        $template = '%s&page[number]=%d&page[size]=1';
+        $template = '%s&page%%5Bnumber%%5D=%d&page%%5Bsize%%5D=1';
 
         /** @When rendering the first page of a two-element result as a JSON:API response */
         $response = OffsetCriteria::fromQuery(schema: $schema, request: $query)
@@ -368,10 +368,10 @@ final class EndToEndTest extends TestCase
                 'has_previous' => false
             ],
             'links' => [
-                'self'  => '/v1/overrides?from=2026-10-01&page[number]=1&page[size]=1',
-                'first' => '/v1/overrides?from=2026-10-01&page[number]=1&page[size]=1',
-                'next'  => '/v1/overrides?from=2026-10-01&page[number]=2&page[size]=1',
-                'last'  => '/v1/overrides?from=2026-10-01&page[number]=2&page[size]=1'
+                'self'  => '/v1/overrides?from=2026-10-01&page%5Bnumber%5D=1&page%5Bsize%5D=1',
+                'first' => '/v1/overrides?from=2026-10-01&page%5Bnumber%5D=1&page%5Bsize%5D=1',
+                'next'  => '/v1/overrides?from=2026-10-01&page%5Bnumber%5D=2&page%5Bsize%5D=1',
+                'last'  => '/v1/overrides?from=2026-10-01&page%5Bnumber%5D=2&page%5Bsize%5D=1'
             ]
         ], json_decode($response->getBody()->getContents(), true));
     }
@@ -386,6 +386,12 @@ final class EndToEndTest extends TestCase
             'page'   => ['size' => '1'],
             'window' => ['from' => '2026-10-01', 'to' => '2026-10-31']
         ]);
+
+        /** @And the base URI carrying both keys with their brackets percent-encoded */
+        $base = '/v1/overrides?window%5Bfrom%5D=2026-10-01&window%5Bto%5D=2026-10-31';
+
+        /** @And the navigation link template rendered per page number */
+        $template = '%s&page%%5Bnumber%%5D=%d&page%%5Bsize%%5D=1';
 
         /** @When rendering the first page of a two-element result as a JSON:API response */
         $response = OffsetCriteria::fromQuery(schema: $schema, request: $query)
@@ -404,10 +410,10 @@ final class EndToEndTest extends TestCase
                 'has_previous' => false
             ],
             'links' => [
-                'self'  => '/v1/overrides?window[from]=2026-10-01&window[to]=2026-10-31&page[number]=1&page[size]=1',
-                'first' => '/v1/overrides?window[from]=2026-10-01&window[to]=2026-10-31&page[number]=1&page[size]=1',
-                'next'  => '/v1/overrides?window[from]=2026-10-01&window[to]=2026-10-31&page[number]=2&page[size]=1',
-                'last'  => '/v1/overrides?window[from]=2026-10-01&window[to]=2026-10-31&page[number]=2&page[size]=1'
+                'self'  => sprintf($template, $base, 1),
+                'first' => sprintf($template, $base, 1),
+                'next'  => sprintf($template, $base, 2),
+                'last'  => sprintf($template, $base, 2)
             ]
         ], json_decode($response->getBody()->getContents(), true));
     }
@@ -435,9 +441,9 @@ final class EndToEndTest extends TestCase
                 'has_previous' => false
             ],
             'links' => [
-                'self'  => '/v1/overrides?from=2026-10-01&to=2026-10-31&page[number]=1&page[size]=1',
-                'first' => '/v1/overrides?from=2026-10-01&to=2026-10-31&page[number]=1&page[size]=1',
-                'next'  => '/v1/overrides?from=2026-10-01&to=2026-10-31&page[number]=2&page[size]=1'
+                'self'  => '/v1/overrides?from=2026-10-01&to=2026-10-31&page%5Bnumber%5D=1&page%5Bsize%5D=1',
+                'first' => '/v1/overrides?from=2026-10-01&to=2026-10-31&page%5Bnumber%5D=1&page%5Bsize%5D=1',
+                'next'  => '/v1/overrides?from=2026-10-01&to=2026-10-31&page%5Bnumber%5D=2&page%5Bsize%5D=1'
             ]
         ], json_decode($response->getBody()->getContents(), true));
     }
@@ -461,10 +467,10 @@ final class EndToEndTest extends TestCase
         $base = '/v1/eligible?sort=id&slot_end_time=2026-10-14T11%3A00%3A00Z&slot_start_time=2026-10-14T10%3A00%3A00Z';
 
         /** @And the self link template */
-        $selfTemplate = '%s&page[size]=1';
+        $selfTemplate = '%s&page%%5Bsize%%5D=1';
 
         /** @And the next link template rendered per cursor */
-        $nextTemplate = '%s&page[cursor]=%s&page[size]=1';
+        $nextTemplate = '%s&page%%5Bcursor%%5D=%s&page%%5Bsize%%5D=1';
 
         /** @When rendering the cursor page built through the keyset view as a JSON:API response */
         $response = CursorCriteria::fromQuery(schema: $schema, request: $query)
@@ -504,7 +510,7 @@ final class EndToEndTest extends TestCase
         $base = '/overrides?sort=id&to=2026-10-31T23%3A59%3A59%2B00%3A00&from=2026-10-01T00%3A00%3A00%2B00%3A00';
 
         /** @And the navigation link template rendered per page number */
-        $template = '%s&page[number]=%d&page[size]=1';
+        $template = '%s&page%%5Bnumber%%5D=%d&page%%5Bsize%%5D=1';
 
         /** @When rendering the second page of a three-element result as a JSON:API response */
         $response = OffsetCriteria::fromQuery(schema: $schema, request: $query)
@@ -551,10 +557,10 @@ final class EndToEndTest extends TestCase
         $base = '/v1/eligible?sort=id&slot_start_time=2026-10-14T10%3A00%3A00Z&slot_end_time=2026-10-14T11%3A00%3A00Z';
 
         /** @And the self relation template */
-        $selfTemplate = '<%s&page[size]=1>; rel="self"';
+        $selfTemplate = '<%s&page%%5Bsize%%5D=1>; rel="self"';
 
         /** @And the next relation template rendered per cursor */
-        $nextTemplate = '<%s&page[cursor]=%s&page[size]=1>; rel="next"';
+        $nextTemplate = '<%s&page%%5Bcursor%%5D=%s&page%%5Bsize%%5D=1>; rel="next"';
 
         /** @When rendering the cursor page and reading its RFC 8288 Link header line */
         $header = CursorCriteria::fromQuery(schema: $schema, request: $query)
@@ -579,7 +585,7 @@ final class EndToEndTest extends TestCase
         $query = Query::from(parameters: ['from' => '2026-10-01', 'to' => '2026-10-31', 'page' => ['size' => '1']]);
 
         /** @And the Link header template rendered per relation */
-        $template = '</v1/overrides?from=2026-10-01&to=2026-10-31&page[number]=%d&page[size]=1>; rel="%s"';
+        $template = '</v1/overrides?from=2026-10-01&to=2026-10-31&page%%5Bnumber%%5D=%d&page%%5Bsize%%5D=1>; rel="%s"';
 
         /** @When rendering the first page of a two-element result and reading its RFC 8288 Link header line */
         $header = OffsetCriteria::fromQuery(schema: $schema, request: $query)

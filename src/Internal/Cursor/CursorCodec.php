@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace TinyBlocks\HttpQuery\Internal\Cursor;
 
+use JsonException;
 use TinyBlocks\HttpQuery\Exceptions\CursorIsInvalid;
+use TinyBlocks\HttpQuery\Exceptions\CursorIsNotEncodable;
 
 final class CursorCodec
 {
@@ -30,8 +32,13 @@ final class CursorCodec
 
     public static function encode(array $payload): string
     {
-        return json_encode($payload, JSON_THROW_ON_ERROR)
-                |> base64_encode(...)
+        try {
+            $encoded = json_encode($payload, JSON_THROW_ON_ERROR);
+        } catch (JsonException $exception) {
+            throw CursorIsNotEncodable::from(exception: $exception);
+        }
+
+        return base64_encode($encoded)
                 |> (static fn(string $encoded): string => strtr($encoded, '+/', '-_'))
                 |> (static fn(string $encoded): string => rtrim($encoded, '='));
     }

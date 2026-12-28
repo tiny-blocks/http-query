@@ -166,7 +166,7 @@ final class PaginationTest extends TestCase
         $queryString = $pagination->toQueryString();
 
         /** @Then it renders the page number and the page size in the JSON:API page family */
-        self::assertSame('page[number]=3&page[size]=20', $queryString);
+        self::assertSame('page%5Bnumber%5D=3&page%5Bsize%5D=20', $queryString);
     }
 
     public function testFromOffsetWhenOffsetIsLargestIntegerThenOffsetOutOfRange(): void

@@ -32,7 +32,7 @@ final class PaginationTest extends TestCase
         $queryString = $pagination->toQueryString();
 
         /** @Then it renders only the page size in the JSON:API page family */
-        self::assertSame('page[size]=10', $queryString);
+        self::assertSame('page%5Bsize%5D=10', $queryString);
     }
 
     public function testToQueryStringWhenCursorPresentThenRendersCursorAndSize(): void
@@ -44,7 +44,7 @@ final class PaginationTest extends TestCase
         $queryString = $pagination->toQueryString();
 
         /** @Then it renders the cursor token followed by the page size in the JSON:API page family */
-        self::assertSame('page[cursor]=abc&page[size]=10', $queryString);
+        self::assertSame('page%5Bcursor%5D=abc&page%5Bsize%5D=10', $queryString);
     }
 
     public function testFromWhenAbsentCursorGivenThenCarriesLimitAndAbsentCursor(): void
@@ -98,6 +98,6 @@ final class PaginationTest extends TestCase
         $actual = $pagination->toQueryString();
 
         /** @Then the reserved characters of the token are percent-encoded */
-        self::assertSame('page[cursor]=WyI%2BPz8iXQ%3D%3D&page[size]=20', $actual);
+        self::assertSame('page%5Bcursor%5D=WyI%2BPz8iXQ%3D%3D&page%5Bsize%5D=20', $actual);
     }
 }

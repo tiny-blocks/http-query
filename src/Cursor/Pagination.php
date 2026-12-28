@@ -47,7 +47,7 @@ final readonly class Pagination implements PaginationContract
 
     public function toQueryString(): string
     {
-        $template = 'page[size]=%d';
+        $template = 'page%%5Bsize%%5D=%d';
         $size = sprintf($template, $this->limit->value());
         $token = $this->cursor->toString();
 
@@ -55,7 +55,7 @@ final readonly class Pagination implements PaginationContract
             return $size;
         }
 
-        $template = 'page[cursor]=%s&%s';
+        $template = 'page%%5Bcursor%%5D=%s&%s';
 
         return sprintf($template, rawurlencode($token), $size);
     }

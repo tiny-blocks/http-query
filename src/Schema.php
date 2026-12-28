@@ -15,9 +15,12 @@ use TinyBlocks\HttpQuery\Exceptions\PreservedParameterIsInvalid;
 use TinyBlocks\HttpQuery\Exceptions\SortExpressionIsInvalid;
 use TinyBlocks\HttpQuery\Exceptions\SortFieldLimitIsNegative;
 use TinyBlocks\HttpQuery\Exceptions\SortFieldNotAllowed;
+use TinyBlocks\HttpQuery\Internal\AcceptedValues;
 use TinyBlocks\HttpQuery\Internal\AllowedFilters;
-use TinyBlocks\HttpQuery\Internal\Conjunction;
 use TinyBlocks\HttpQuery\Internal\Cursor\CursorKeys;
+use TinyBlocks\HttpQuery\Internal\EchoedSort;
+use TinyBlocks\HttpQuery\Internal\FilterShape;
+use TinyBlocks\HttpQuery\Internal\PageSizes;
 use TinyBlocks\HttpQuery\Internal\ParameterName;
 use TinyBlocks\HttpQuery\Internal\SortableFields;
 use TinyBlocks\HttpQuery\Internal\TieBreaker;
@@ -30,41 +33,30 @@ use TinyBlocks\HttpQuery\Internal\TieBreaker;
  * client sends none, the unique field completing every effective sort and whether the navigation
  * links echo it, the page-size bounds, and the other query parameters every navigation URI preserves.
  * The query parameter names follow JSON:API and are fixed: <code>filter</code>, <code>sort</code>,
- * and the <code>page</code> family. The default page size is 20 and the maximum is 100. A client sort
- * carries at most 10 fields unless the schema replaces the maximum.</p>
+ * and the <code>page</code> family. The maximum page size is 100, and the default one is 20, or the
+ * maximum when it is smaller. A client sort carries at most 10 fields unless the schema replaces the
+ * maximum.</p>
  */
 final readonly class Schema
 {
     private function __construct(
         private AllowedFilters $allowed,
         private Sort $byDefault,
+        private PageSizes $pageSizes,
         private array $preserved,
         private CursorKeys $cursorKeys,
-        private int $maxPerPage,
+        private EchoedSort $echoedSort,
         private TieBreaker $tieBreaker,
-        private int $defaultPerPage,
-        private SortableFields $sortableFields,
-        private bool $echoesTieBreaker,
-        private bool $allowsDisjunction
+        private FilterShape $filterShape,
+        private SortableFields $sortableFields
     ) {
-        if ($maxPerPage < 1) {
-            throw PageSizeOutOfRange::belowMinimum(perPage: $maxPerPage);
-        }
-
-        if ($defaultPerPage < 1) {
-            throw PageSizeOutOfRange::belowMinimum(perPage: $defaultPerPage);
-        }
-
-        if ($defaultPerPage > $maxPerPage) {
-            throw PageSizeOutOfRange::aboveMaximum(maximum: $maxPerPage, perPage: $defaultPerPage);
-        }
     }
 
     /**
      * Creates a Schema with an empty contract and the default page-size bounds.
      *
-     * <p>The default page size is 20 and the maximum is 100. No field is filterable or sortable, and
-     * there is no default sort.</p>
+     * <p>The maximum page size is 100, and the default one is 20, or the maximum when it is smaller. No field is
+     * filterable or sortable, and there is no default sort.</p>
      *
      * @return Schema The empty schema with a default page size of 20 and a maximum of 100.
      */
@@ -76,8 +68,8 @@ final readonly class Schema
     /**
      * Creates a Schema with an empty contract and the default page-size bounds.
      *
-     * <p>The default page size is 20 and the maximum is 100. No field is filterable or sortable, and
-     * there is no default sort.</p>
+     * <p>The maximum page size is 100, and the default one is 20, or the maximum when it is smaller. No field is
+     * filterable or sortable, and there is no default sort.</p>
      *
      * @return Schema The default schema with a default page size of 20 and a maximum of 100.
      */
@@ -86,14 +78,13 @@ final readonly class Schema
         return new Schema(
             allowed: AllowedFilters::createFromEmpty(),
             byDefault: Sort::fromExpression(expression: ''),
+            pageSizes: PageSizes::upTo(maximum: 100),
             preserved: [],
             cursorKeys: CursorKeys::createFromEmpty(),
-            maxPerPage: 100,
+            echoedSort: EchoedSort::SUBMITTED,
             tieBreaker: TieBreaker::none(),
-            defaultPerPage: 20,
-            sortableFields: SortableFields::from(fields: [], maximum: 10),
-            echoesTieBreaker: false,
-            allowsDisjunction: false
+            filterShape: FilterShape::CONJUNCTION,
+            sortableFields: SortableFields::from(fields: [], maximum: 10)
         );
     }
 
@@ -125,18 +116,7 @@ final readonly class Schema
      */
     public function sortable(array $fields): Schema
     {
-        return new Schema(
-            allowed: $this->allowed,
-            byDefault: $this->byDefault,
-            preserved: $this->preserved,
-            cursorKeys: $this->cursorKeys,
-            maxPerPage: $this->maxPerPage,
-            tieBreaker: $this->tieBreaker,
-            defaultPerPage: $this->defaultPerPage,
-            sortableFields: $this->sortableFields->withFields(fields: $fields),
-            echoesTieBreaker: $this->echoesTieBreaker,
-            allowsDisjunction: $this->allowsDisjunction
-        );
+        return clone($this, ['sortableFields' => $this->sortableFields->withFields(fields: $fields)]);
     }
 
     /**
@@ -148,8 +128,9 @@ final readonly class Schema
      *
      * @param Sort $sort The effective sort the cursor values are keyed by.
      * @param Token $cursor The incoming cursor read from the request.
-     * @return Token The incoming cursor, unchanged once validated.
-     * @throws CursorIsInvalid If the cursor is not one value per sort order or breaks a cursor key kind.
+     * @return Token The incoming cursor bound to the sort. A token received from a client keeps its text.
+     * @throws CursorIsInvalid If the cursor cannot be decoded, is not one value per sort order, breaks a cursor
+     * key kind, or was issued for another sort.
      */
     public function cursorFor(Sort $sort, Token $cursor): Token
     {
@@ -162,7 +143,11 @@ final readonly class Schema
      * <p>A cursor token round-trips through the client, so its values are untrusted input. A cursor
      * whose value for the field does not match the kind is rejected while the request is parsed,
      * before the value reaches the store. The kind describes the value as the cursor carries it,
-     * that is as it was read from the source rows.</p>
+     * that is as it was read from the source rows. So a <code>STRING</code> also accepts an empty text, and a
+     * <code>DATETIME</code> also accepts the offset as a database writes it, with the hours only, such as
+     * <code>2026-01-15 10:30:00+00</code>, or after a space. A <code>DECIMAL</code> accepts an integer, a finite
+     * floating point number, and the text of a decimal, and a <code>BOOLEAN</code> accepts true, false, 0, and 1.
+     * No other kind accepts a boolean or a floating point number.</p>
      *
      * @param string $field The ordering field whose cursor values are checked.
      * @param ValueKind $valueKind The kind every cursor value of the field must match.
@@ -170,22 +155,14 @@ final readonly class Schema
      */
     public function cursorKey(string $field, ValueKind $valueKind): Schema
     {
-        return new Schema(
-            allowed: $this->allowed,
-            byDefault: $this->byDefault,
-            preserved: $this->preserved,
-            cursorKeys: $this->cursorKeys->with(kind: $valueKind, field: $field),
-            maxPerPage: $this->maxPerPage,
-            tieBreaker: $this->tieBreaker,
-            defaultPerPage: $this->defaultPerPage,
-            sortableFields: $this->sortableFields,
-            echoesTieBreaker: $this->echoesTieBreaker,
-            allowsDisjunction: $this->allowsDisjunction
-        );
+        return clone($this, ['cursorKeys' => $this->cursorKeys->with(kind: $valueKind, field: $field)]);
     }
 
     /**
      * Returns a copy of the Schema allowing the field under the operators, values, and kind.
+     *
+     * <p>Declare each field once. Another call for a field that is already allowed changes nothing, so the first
+     * declaration is the one that counts.</p>
      *
      * @param string $field The field the endpoint exposes for filtering.
      * @param list<Operator> $operators The operators permitted for the field.
@@ -199,46 +176,25 @@ final readonly class Schema
         ?ValueKind $valueKind = null,
         ?array $allowedValues = null
     ): Schema {
-        return new Schema(
-            allowed: $this->allowed->with(
-                kind: $valueKind,
-                field: $field,
-                values: $allowedValues,
-                operators: $operators
-            ),
-            byDefault: $this->byDefault,
-            preserved: $this->preserved,
-            cursorKeys: $this->cursorKeys,
-            maxPerPage: $this->maxPerPage,
-            tieBreaker: $this->tieBreaker,
-            defaultPerPage: $this->defaultPerPage,
-            sortableFields: $this->sortableFields,
-            echoesTieBreaker: $this->echoesTieBreaker,
-            allowsDisjunction: $this->allowsDisjunction
-        );
+        return clone($this, ['allowed' => $this->allowed->with(
+            field: $field,
+            values: AcceptedValues::from(kind: $valueKind, listed: $allowedValues),
+            operators: $operators
+        )]);
     }
 
     /**
      * Returns a copy of the Schema with the maximum page size replaced.
      *
+     * <p>Without a declared default, the default page size is 20, or the maximum when it is smaller.</p>
+     *
      * @param int $maxPerPage The maximum allowed page size.
      * @return Schema A copy of the schema carrying the new maximum page size.
-     * @throws PageSizeOutOfRange If the maximum is below 1 or below the default page size.
+     * @throws PageSizeOutOfRange If the maximum is below 1 or below the declared default page size.
      */
     public function maxPerPage(int $maxPerPage): Schema
     {
-        return new Schema(
-            allowed: $this->allowed,
-            byDefault: $this->byDefault,
-            preserved: $this->preserved,
-            cursorKeys: $this->cursorKeys,
-            maxPerPage: $maxPerPage,
-            tieBreaker: $this->tieBreaker,
-            defaultPerPage: $this->defaultPerPage,
-            sortableFields: $this->sortableFields,
-            echoesTieBreaker: $this->echoesTieBreaker,
-            allowsDisjunction: $this->allowsDisjunction
-        );
+        return clone($this, ['pageSizes' => $this->pageSizes->withMaximum(maximum: $maxPerPage)]);
     }
 
     /**
@@ -255,21 +211,10 @@ final readonly class Schema
      */
     public function preserving(array $parameters): Schema
     {
-        return new Schema(
-            allowed: $this->allowed,
-            byDefault: $this->byDefault,
-            preserved: array_flip(array_map(
-                static fn(string $name): string => ParameterName::from(value: $name)->value,
-                $parameters
-            )),
-            cursorKeys: $this->cursorKeys,
-            maxPerPage: $this->maxPerPage,
-            tieBreaker: $this->tieBreaker,
-            defaultPerPage: $this->defaultPerPage,
-            sortableFields: $this->sortableFields,
-            echoesTieBreaker: $this->echoesTieBreaker,
-            allowsDisjunction: $this->allowsDisjunction
-        );
+        return clone($this, ['preserved' => array_flip(array_map(
+            static fn(string $name): string => ParameterName::from(value: $name)->value,
+            $parameters
+        ))]);
     }
 
     /**
@@ -288,18 +233,7 @@ final readonly class Schema
      */
     public function tieBreaker(string $field): Schema
     {
-        return new Schema(
-            allowed: $this->allowed,
-            byDefault: $this->byDefault,
-            preserved: $this->preserved,
-            cursorKeys: $this->cursorKeys,
-            maxPerPage: $this->maxPerPage,
-            tieBreaker: TieBreaker::from(field: $field),
-            defaultPerPage: $this->defaultPerPage,
-            sortableFields: $this->sortableFields,
-            echoesTieBreaker: $this->echoesTieBreaker,
-            allowsDisjunction: $this->allowsDisjunction
-        );
+        return clone($this, ['tieBreaker' => TieBreaker::from(field: $field)]);
     }
 
     /**
@@ -310,18 +244,7 @@ final readonly class Schema
      */
     public function defaultSort(Sort $sort): Schema
     {
-        return new Schema(
-            allowed: $this->allowed,
-            byDefault: $sort,
-            preserved: $this->preserved,
-            cursorKeys: $this->cursorKeys,
-            maxPerPage: $this->maxPerPage,
-            tieBreaker: $this->tieBreaker,
-            defaultPerPage: $this->defaultPerPage,
-            sortableFields: $this->sortableFields,
-            echoesTieBreaker: $this->echoesTieBreaker,
-            allowsDisjunction: $this->allowsDisjunction
-        );
+        return clone($this, ['byDefault' => $sort]);
     }
 
     /**
@@ -333,17 +256,7 @@ final readonly class Schema
      */
     public function pageSizeFor(?int $requested): int
     {
-        $size = is_null($requested) ? $this->defaultPerPage : $requested;
-
-        if ($size < 1) {
-            throw PageSizeOutOfRange::belowMinimum(perPage: $size)->causedByRequest();
-        }
-
-        if ($size > $this->maxPerPage) {
-            throw PageSizeOutOfRange::aboveMaximum(maximum: $this->maxPerPage, perPage: $size)->causedByRequest();
-        }
-
-        return $size;
+        return $this->pageSizes->sizeFor(requested: $requested);
     }
 
     /**
@@ -376,7 +289,7 @@ final readonly class Schema
      */
     public function echoedSortFor(Sort $sort): Sort
     {
-        return $this->echoesTieBreaker && !$sort->isEmpty() ? $this->tieBreaker->complete(sort: $sort) : $sort;
+        return $this->echoedSort->sortFor(sort: $sort, tieBreaker: $this->tieBreaker);
     }
 
     /**
@@ -391,18 +304,7 @@ final readonly class Schema
      */
     public function maxSortFields(int $maxSortFields): Schema
     {
-        return new Schema(
-            allowed: $this->allowed,
-            byDefault: $this->byDefault,
-            preserved: $this->preserved,
-            cursorKeys: $this->cursorKeys,
-            maxPerPage: $this->maxPerPage,
-            tieBreaker: $this->tieBreaker,
-            defaultPerPage: $this->defaultPerPage,
-            sortableFields: $this->sortableFields->withMaximum(maximum: $maxSortFields),
-            echoesTieBreaker: $this->echoesTieBreaker,
-            allowsDisjunction: $this->allowsDisjunction
-        );
+        return clone($this, ['sortableFields' => $this->sortableFields->withMaximum(maximum: $maxSortFields)]);
     }
 
     /**
@@ -414,7 +316,7 @@ final readonly class Schema
      * <code>Criteria::filter()</code> to render it.</p>
      *
      * @param Filter $filter The incoming filter parsed from the request.
-     * @param string $expression The raw filter query string, rendered in shape-violation messages.
+     * @param string $expression The raw filter query string, kept out of the messages.
      * @return list<Comparison> The validated comparison leaves in filter order.
      * @throws FilterShapeNotSupported If disjunction is not allowed and the filter is not an AND group.
      * @throws FilterFieldNotAllowed If a comparison targets a field that was never allowed.
@@ -424,9 +326,7 @@ final readonly class Schema
     public function comparisonsFor(Filter $filter, string $expression): array
     {
         /** @var list<Comparison> $comparisons */
-        $comparisons = $this->allowsDisjunction
-            ? Conjunction::leaves(filter: $filter)
-            : Conjunction::from(filter: $filter, expression: $expression);
+        $comparisons = $this->filterShape->leavesOf(filter: $filter, expression: $expression);
 
         return array_map(
             fn(Comparison $comparison): Comparison => $this->allowed->permit(comparison: $comparison),
@@ -443,18 +343,7 @@ final readonly class Schema
      */
     public function defaultPerPage(int $defaultPerPage): Schema
     {
-        return new Schema(
-            allowed: $this->allowed,
-            byDefault: $this->byDefault,
-            preserved: $this->preserved,
-            cursorKeys: $this->cursorKeys,
-            maxPerPage: $this->maxPerPage,
-            tieBreaker: $this->tieBreaker,
-            defaultPerPage: $defaultPerPage,
-            sortableFields: $this->sortableFields,
-            echoesTieBreaker: $this->echoesTieBreaker,
-            allowsDisjunction: $this->allowsDisjunction
-        );
+        return clone($this, ['pageSizes' => $this->pageSizes->withDefault(default: $defaultPerPage)]);
     }
 
     /**
@@ -471,18 +360,7 @@ final readonly class Schema
      */
     public function echoTieBreaker(): Schema
     {
-        return new Schema(
-            allowed: $this->allowed,
-            byDefault: $this->byDefault,
-            preserved: $this->preserved,
-            cursorKeys: $this->cursorKeys,
-            maxPerPage: $this->maxPerPage,
-            tieBreaker: $this->tieBreaker,
-            defaultPerPage: $this->defaultPerPage,
-            sortableFields: $this->sortableFields,
-            echoesTieBreaker: true,
-            allowsDisjunction: $this->allowsDisjunction
-        );
+        return clone($this, ['echoedSort' => EchoedSort::COMPLETED]);
     }
 
     /**
@@ -492,17 +370,6 @@ final readonly class Schema
      */
     public function allowDisjunction(): Schema
     {
-        return new Schema(
-            allowed: $this->allowed,
-            byDefault: $this->byDefault,
-            preserved: $this->preserved,
-            cursorKeys: $this->cursorKeys,
-            maxPerPage: $this->maxPerPage,
-            tieBreaker: $this->tieBreaker,
-            defaultPerPage: $this->defaultPerPage,
-            sortableFields: $this->sortableFields,
-            echoesTieBreaker: $this->echoesTieBreaker,
-            allowsDisjunction: true
-        );
+        return clone($this, ['filterShape' => FilterShape::TREE]);
     }
 }

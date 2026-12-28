@@ -44,7 +44,7 @@ final class PreservedParametersTest extends TestCase
         $actual = PreservedParameters::from(parameters: $parameters)->toQueryString();
 
         /** @Then each bound renders under a bracketed key */
-        self::assertSame('window[from]=2026-10-01&window[to]=2026-10-31', $actual);
+        self::assertSame('window%5Bfrom%5D=2026-10-01&window%5Bto%5D=2026-10-31', $actual);
     }
 
     public function testFromWhenListThenRendersIndexedBracketedKeys(): void
@@ -56,7 +56,7 @@ final class PreservedParametersTest extends TestCase
         $actual = PreservedParameters::from(parameters: $parameters)->toQueryString();
 
         /** @Then each identifier renders under its index */
-        self::assertSame('ids[0]=10&ids[1]=20', $actual);
+        self::assertSame('ids%5B0%5D=10&ids%5B1%5D=20', $actual);
     }
 
     public function testFromWhenNoParameterThenRendersAnEmptyFragment(): void
@@ -92,7 +92,7 @@ final class PreservedParametersTest extends TestCase
         $actual = PreservedParameters::from(parameters: $parameters)->toQueryString();
 
         /** @Then every level renders under its own bracketed key */
-        self::assertSame('range[start][date]=2026-10-01', $actual);
+        self::assertSame('range%5Bstart%5D%5Bdate%5D=2026-10-01', $actual);
     }
 
     #[DataProvider('invalidNameCases')]
@@ -144,7 +144,7 @@ final class PreservedParametersTest extends TestCase
         $actual = PreservedParameters::from(parameters: $parameters)->toQueryString();
 
         /** @Then the name and the key are percent-encoded around literal brackets */
-        self::assertSame('time%20zone[a%26b]=UTC', $actual);
+        self::assertSame('time%20zone%5Ba%26b%5D=UTC', $actual);
     }
 
     public static function invalidNameCases(): array

@@ -23,12 +23,12 @@ parameters:
         # The preserved parameter names are carried on the schema constructor.
         - identifier: missingType.iterableValue
           path: src/Schema.php
-        # The validated conjunction is a list of comparisons produced by the shape walker.
+        # The leaves of the filter tree are a list of comparisons produced by the shape walker.
         - identifier: missingType.iterableValue
-          path: src/Internal/Conjunction.php
+          path: src/Internal/FilterShape.php
         # The filter marker is sealed by Comparison and Group, so the renderer match is exhaustive.
         - identifier: match.unhandled
-          path: src/Internal/Rsql/Renderer.php
+          path: src/Internal/Rsql/Expression.php
         - identifier: match.unhandled
           path: src/Internal/FilterRenderer.php
         # The filters to render are a list of nodes, the child filters of a group or the validated comparisons.
@@ -86,17 +86,23 @@ parameters:
           path: src/Internal/SortableFields.php
         # The permitted operators and values are lists carried on a value-object collaborator.
         - identifier: missingType.iterableValue
+          path: src/Internal/AcceptedValues.php
+        - identifier: missingType.iterableValue
           path: src/Internal/AllowedField.php
         - identifier: missingType.iterableValue
           path: src/Internal/AllowedFilters.php
-        # The preserved parameters arrive as the parsed query string and leave as a list of encoded pairs.
+        # The metadata a consumer adds is a map of name to value carried on a value-object constructor.
         - identifier: missingType.iterableValue
-          path: src/Internal/PreservedPairs.php
-        - identifier: argument.type
-          path: src/Internal/PreservedPairs.php
+          path: src/Internal/ExtraMetadata.php
+        # The rows are arrays of values whose types are not known.
+        - identifier: missingType.iterableValue
+          path: src/Internal/NestedValues.php
         # The page metadata is an associative array of scalars passed through to the response body.
         - identifier: missingType.iterableValue
           path: src/Internal/Rendering.php
+        # The rows are arrays of values whose types are not known.
+        - identifier: missingType.iterableValue
+          path: src/Internal/RenderedRows.php
         # The page items are an opaque collection forwarded as-is to the response body.
         - identifier: missingType.generics
           path: src/Internal/Rendering.php
@@ -115,9 +121,12 @@ parameters:
         # Test fixtures and data providers carry raw arrays at the test boundary.
         - identifier: missingType.iterableValue
           path: tests
-        # The constant clause fixture returns the raw parameters it was built with.
-        - identifier: return.type
-          path: tests/Models/ConstantSqlClause.php
+        # The parameters of a clause written with question marks are a list.
+        - identifier: argument.type
+          path: tests/Unit/Clause/EveryTest.php
+        # The compared values are a list of strings bound by a data provider.
+        - identifier: argument.type
+          path: tests/Unit/ComparisonTest.php
         # The exception a request or a declaration raises is a class name bound by a data provider.
         - identifier: argument.type
           path: tests/Unit/FailureCodeTest.php

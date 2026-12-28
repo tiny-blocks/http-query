@@ -20,7 +20,7 @@ final readonly class SortToken
         $field = $descending ? substr($token, 1) : $token;
         $direction = $descending ? Direction::DESCENDING : Direction::ASCENDING;
 
-        if (preg_match('/^\w[\w.-]*$/', $field) !== 1) {
+        if (preg_match('/^\w[\w.-]*$/D', $field) !== 1) {
             throw SortExpressionIsInvalid::from(expression: $expression);
         }
 

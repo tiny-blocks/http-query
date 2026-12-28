@@ -6,9 +6,12 @@ namespace TinyBlocks\HttpQuery\Offset;
 
 use Psr\Http\Message\ResponseInterface;
 use TinyBlocks\Collection\Collection;
+use TinyBlocks\Http\Exceptions\LinkUriIsInvalid;
+use TinyBlocks\Http\Exceptions\ResponseBodyIsNotEncodable;
 use TinyBlocks\Http\LinkRelation;
 use TinyBlocks\HttpQuery\Exceptions\TotalIsNegative;
 use TinyBlocks\HttpQuery\Filter;
+use TinyBlocks\HttpQuery\Internal\ExtraMetadata;
 use TinyBlocks\HttpQuery\Internal\Limit;
 use TinyBlocks\HttpQuery\Internal\Offset\Offset;
 use TinyBlocks\HttpQuery\Internal\Offset\OffsetNavigation;
@@ -19,6 +22,7 @@ use TinyBlocks\HttpQuery\Internal\Rendering;
 use TinyBlocks\HttpQuery\Navigation;
 use TinyBlocks\HttpQuery\PreservedParameters;
 use TinyBlocks\HttpQuery\Sort;
+use TinyBlocks\Mapper\Exceptions\UnmappableSource;
 
 /**
  * Offset-based page carrying its items, the total element count, and the navigation targets.
@@ -29,7 +33,6 @@ final readonly class Page
 {
     /**
      * @param Collection<TValue> $items
-     * @param array<string, mixed> $extraMetadata
      */
     private function __construct(
         private Sort $sort,
@@ -40,7 +43,7 @@ final readonly class Page
         private PageCount $pageCount,
         private ?PreservedParameters $preserved,
         private Pagination $pagination,
-        private array $extraMetadata
+        private ExtraMetadata $extraMetadata
     ) {
     }
 
@@ -72,7 +75,7 @@ final readonly class Page
         $pageNumber = PageNumber::fromOffset(limit: $limit, offset: Offset::from(value: $pagination->offset()));
 
         /** @var Collection<TElement> $collection */
-        $collection = Collection::createFrom(elements: [...$items]);
+        $collection = Collection::createFrom(elements: iterator_to_array($items, false));
 
         return new Page(
             sort: $sort,
@@ -86,7 +89,7 @@ final readonly class Page
             pageCount: $pageCount,
             preserved: $preserved,
             pagination: $pagination,
-            extraMetadata: []
+            extraMetadata: ExtraMetadata::none()
         );
     }
 
@@ -171,26 +174,31 @@ final readonly class Page
      */
     public function metadata(): array
     {
-        $pagination = [
+        /** @var array<string, mixed> $metadata */
+        $metadata = $this->extraMetadata->after(pagination: [
             'total'        => $this->total->value(),
             'per_page'     => $this->paging->limit(),
             'total_pages'  => $this->pageCount->value(),
             'current_page' => $this->paging->currentPage(),
             'has_next'     => $this->paging->hasNext(),
-            'has_previous' => $this->paging->hasPrevious()
-        ];
+            'has_previous' => $this->hasPrevious()
+        ]);
 
-        return [...$pagination, ...array_diff_key($this->extraMetadata, $pagination)];
+        return $metadata;
     }
 
     /**
      * Returns the pagination for the previous page, or null when there is none.
      *
+     * <p>Beyond the last page, the previous page is the last one.</p>
+     *
      * @return Pagination|null The pagination for the previous page, or null.
      */
     public function previous(): ?Pagination
     {
-        return $this->paging->previous();
+        $previous = $this->pageCount->pageBefore(page: PageNumber::from(value: $this->paging->currentPage()));
+
+        return is_null($previous) ? null : $this->paging->atPage(page: $previous->value());
     }
 
     /**
@@ -208,10 +216,20 @@ final readonly class Page
     }
 
     /**
-     * Returns the page as a JSON:API response carrying the body and the RFC 8288 Link header.
+     * Returns the page as a response with the data, meta, and links members of JSON:API, plus the Link header.
      *
-     * @param string $baseUri The base URI the navigation URIs are built on.
+     * <p>A row that is an object is written with <strong>every property, the private ones included</strong>, and
+     * its <code>jsonSerialize</code> is not called. Build the rows as arrays when an object holds a value that must
+     * not leave the server.</p>
+     *
+     * <p>A query of the base URI is kept in every link, without the parameters the links already carry. Declare
+     * <code>Schema::preserving</code> to keep the parameters of the request.</p>
+     *
+     * @param string $baseUri The base URI the navigation URIs are built on. Its path is enough.
      * @return ResponseInterface The response with the data, meta, and links, plus the Link header.
+     * @throws LinkUriIsInvalid If the base URI makes a link that is blank or has a line break or an angle bracket.
+     * @throws ResponseBodyIsNotEncodable If a row or the metadata holds a value that JSON cannot carry.
+     * @throws UnmappableSource If a row contains itself.
      */
     public function toResponse(string $baseUri): ResponseInterface
     {
@@ -254,7 +272,7 @@ final readonly class Page
      */
     public function hasPrevious(): bool
     {
-        return $this->paging->hasPrevious();
+        return !is_null($this->previous());
     }
 
     /**
@@ -278,7 +296,7 @@ final readonly class Page
             pageCount: $this->pageCount,
             preserved: $this->preserved,
             pagination: $this->pagination,
-            extraMetadata: [...$this->extraMetadata, ...$metadata]
+            extraMetadata: $this->extraMetadata->with(entries: $metadata)
         );
     }
 }

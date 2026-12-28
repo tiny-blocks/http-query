@@ -112,6 +112,26 @@ final class CriteriaTest extends TestCase
         self::assertEquals(Sort::fromExpression(expression: 'id')->orders(), $keyset->orders());
     }
 
+    public function testFromQueryWhenCursorTextIsEmptyThenTheStringKindLetsItPass(): void
+    {
+        /** @Given an opaque token of a row whose name is empty */
+        $token = Token::fromKeys(keys: [''])->toString();
+
+        /** @And a schema declaring the name cursor key as a string */
+        $schema = Schema::create()
+            ->cursorKey(field: 'name', valueKind: ValueKind::STRING)
+            ->defaultSort(sort: Sort::fromExpression(expression: 'name'));
+
+        /** @When building the keyset view from a request carrying that cursor */
+        $keyset = Criteria::fromQuery(
+            schema: $schema,
+            request: Query::from(parameters: ['page' => ['cursor' => $token]])
+        )->keyset();
+
+        /** @Then the keyset carries the empty name */
+        self::assertSame(['name' => ''], $keyset->cursor());
+    }
+
     public function testFromQueryWhenNameCursorBreaksKindThenMessageOmitsTheToken(): void
     {
         /** @Given an opaque token carrying a client name and an identifier that is not a UUID */
@@ -128,6 +148,29 @@ final class CriteriaTest extends TestCase
 
         /** @When building the criteria from a request carrying that cursor */
         Criteria::fromQuery(schema: $schema, request: Query::from(parameters: ['page' => ['cursor' => $token]]));
+    }
+
+    #[DataProvider('storedOffsets')]
+    public function testFromQueryWhenDatetimeCursorCarriesAStoredOffsetThenKeepsIt(string $createdAt): void
+    {
+        /** @Given a date-time with its offset as a database writes it */
+
+        /** @And an opaque token carrying it */
+        $token = Token::fromKeys(keys: [$createdAt])->toString();
+
+        /** @And a schema declaring the timestamp cursor key as a date-time */
+        $schema = Schema::create()
+            ->cursorKey(field: 'created_at', valueKind: ValueKind::DATETIME)
+            ->defaultSort(sort: Sort::fromExpression(expression: 'created_at'));
+
+        /** @When building the keyset view from a request carrying that cursor */
+        $keyset = Criteria::fromQuery(
+            schema: $schema,
+            request: Query::from(parameters: ['page' => ['cursor' => $token]])
+        )->keyset();
+
+        /** @Then the keyset carries the date-time as it was read */
+        self::assertSame(['created_at' => $createdAt], $keyset->cursor());
     }
 
     public function testFromQueryWhenCursorValueFitsDeclaredKindThenKeysetCarriesIt(): void
@@ -171,6 +214,29 @@ final class CriteriaTest extends TestCase
 
         /** @Then the keyset carries the null value, which holds no key to check */
         self::assertSame(['created_at' => '2026-01-15T10:30:00Z', 'id' => null], $keyset->cursor());
+    }
+
+    #[DataProvider('storedValues')]
+    public function testFromQueryWhenCursorValueIsTheOneOfARowThenItsKindLetsItPass(
+        ValueKind $kind,
+        bool|int|float|string $key
+    ): void {
+        /** @Given a schema declaring the kind of a cursor key */
+        $schema = Schema::create()
+            ->cursorKey(field: 'price', valueKind: $kind)
+            ->defaultSort(sort: Sort::fromExpression(expression: 'price'));
+
+        /** @And an opaque token carrying a value as a row holds it */
+        $token = Token::fromKeys(keys: [$key])->toString();
+
+        /** @When reading the cursor of the criteria */
+        $cursor = Criteria::fromQuery(
+            schema: $schema,
+            request: Query::from(parameters: ['page' => ['cursor' => $token]])
+        )->keyset()->cursor();
+
+        /** @Then the cursor carries that value */
+        self::assertSame(['price' => $key], $cursor);
     }
 
     public function testFromQueryWhenCustomSchemaGivenThenAppliesItsDefaultPageSize(): void
@@ -352,6 +418,29 @@ final class CriteriaTest extends TestCase
         self::assertSame(['id' => 5], $keyset->cursor());
     }
 
+    #[DataProvider('forgedValues')]
+    public function testFromQueryWhenCursorValueIsNotTheOneOfARowThenThrowsCursorIsInvalid(
+        ValueKind $kind,
+        string $payload
+    ): void {
+        /** @Given a schema declaring the kind of a cursor key */
+        $schema = Schema::create()
+            ->cursorKey(field: 'price', valueKind: $kind)
+            ->defaultSort(sort: Sort::fromExpression(expression: 'price'));
+
+        /** @And a token that a client forged */
+        $token = base64_encode($payload);
+
+        /** @Then an exception naming the kind and the cursor key is raised */
+        $template = 'Cursor token does not match the %s kind for cursor key <price>.';
+
+        $this->expectException(CursorIsInvalid::class);
+        $this->expectExceptionMessage(sprintf($template, $kind->value));
+
+        /** @When building the criteria from a request carrying that token */
+        Criteria::fromQuery(schema: $schema, request: Query::from(parameters: ['page' => ['cursor' => $token]]));
+    }
+
     public function testFromQueryWhenCursorValueBreaksDeclaredKindThenThrowsCursorIsInvalid(): void
     {
         /** @Given an opaque token whose identifier value is not a UUID */
@@ -384,6 +473,25 @@ final class CriteriaTest extends TestCase
         /** @Then an exception naming the kind and the timestamp cursor key is raised */
         $this->expectException(CursorIsInvalid::class);
         $this->expectExceptionMessage('Cursor token does not match the datetime kind for cursor key <created_at>.');
+
+        /** @When building the criteria from a request carrying that cursor */
+        Criteria::fromQuery(schema: $schema, request: Query::from(parameters: ['page' => ['cursor' => $token]]));
+    }
+
+    public function testFromQueryWhenCursorKeyIsNamedByDigitsThenItsKindIsKeptAfterAnotherOne(): void
+    {
+        /** @Given a schema declaring the kind of a field named by digits before another one */
+        $schema = Schema::create()
+            ->cursorKey(field: '7', valueKind: ValueKind::INTEGER)
+            ->cursorKey(field: 'name', valueKind: ValueKind::STRING)
+            ->defaultSort(sort: Sort::fromExpression(expression: '7'));
+
+        /** @And an opaque token whose value breaks the kind of that field */
+        $token = Token::fromKeys(keys: ['forged'])->toString();
+
+        /** @Then an exception naming the kind and the cursor key is raised */
+        $this->expectException(CursorIsInvalid::class);
+        $this->expectExceptionMessage('Cursor token does not match the integer kind for cursor key <7>.');
 
         /** @When building the criteria from a request carrying that cursor */
         Criteria::fromQuery(schema: $schema, request: Query::from(parameters: ['page' => ['cursor' => $token]]));
@@ -457,6 +565,28 @@ final class CriteriaTest extends TestCase
         Criteria::fromQuery(schema: $schema, request: Query::from(parameters: ['page' => ['cursor' => $token]]));
     }
 
+    #[DataProvider('brokenOffsets')]
+    public function testFromQueryWhenDatetimeCursorCarriesABrokenOffsetThenThrowsCursorIsInvalid(
+        string $createdAt
+    ): void {
+        /** @Given a text close to a date-time with an offset */
+
+        /** @And an opaque token carrying it */
+        $token = Token::fromKeys(keys: [$createdAt])->toString();
+
+        /** @And a schema declaring the timestamp cursor key as a date-time */
+        $schema = Schema::create()
+            ->cursorKey(field: 'created_at', valueKind: ValueKind::DATETIME)
+            ->defaultSort(sort: Sort::fromExpression(expression: 'created_at'));
+
+        /** @Then an exception naming the kind and the cursor key is raised */
+        $this->expectException(CursorIsInvalid::class);
+        $this->expectExceptionMessage('does not match the datetime kind for cursor key <created_at>.');
+
+        /** @When building the criteria from a request carrying that cursor */
+        Criteria::fromQuery(schema: $schema, request: Query::from(parameters: ['page' => ['cursor' => $token]]));
+    }
+
     public function testFromQueryWhenStoredTimestampCursorValueFitsDatetimeKindThenKeysetCarriesIt(): void
     {
         /** @Given an opaque token whose creation timestamp is in the stored SQL form, with a space before the time */
@@ -505,6 +635,20 @@ final class CriteriaTest extends TestCase
         );
     }
 
+    public static function forgedValues(): array
+    {
+        return [
+            'Text under decimal'          => ['kind' => ValueKind::DECIMAL, 'payload' => '["abc"]'],
+            'Boolean under decimal'       => ['kind' => ValueKind::DECIMAL, 'payload' => '[true]'],
+            'Infinity under decimal'      => ['kind' => ValueKind::DECIMAL, 'payload' => '[1e999]'],
+            'Float under boolean'         => ['kind' => ValueKind::BOOLEAN, 'payload' => '[1.0]'],
+            'Other digit under boolean'   => ['kind' => ValueKind::BOOLEAN, 'payload' => '[2]'],
+            'Filter text under boolean'   => ['kind' => ValueKind::BOOLEAN, 'payload' => '["true"]'],
+            'Whole float under integer'   => ['kind' => ValueKind::INTEGER, 'payload' => '[5.0]'],
+            'Boolean under integer'       => ['kind' => ValueKind::INTEGER, 'payload' => '[true]']
+        ];
+    }
+
     public static function schemaCopies(): array
     {
         $schema = Schema::create()->cursorKey(field: 'id', valueKind: ValueKind::UUID);
@@ -516,6 +660,48 @@ final class CriteriaTest extends TestCase
             'Default page size' => ['schema' => $schema->defaultPerPage(defaultPerPage: 10)],
             'Disjunction'       => ['schema' => $schema->allowDisjunction()],
             'Tie-breaker'       => ['schema' => $schema->tieBreaker(field: 'id')]
+        ];
+    }
+
+    public static function storedValues(): array
+    {
+        return [
+            'Float under decimal'         => ['kind' => ValueKind::DECIMAL, 'key' => 9.99],
+            'Large float under decimal'   => ['kind' => ValueKind::DECIMAL, 'key' => 1.5e30],
+            'Integer under decimal'       => ['kind' => ValueKind::DECIMAL, 'key' => 5],
+            'Text under decimal'          => ['kind' => ValueKind::DECIMAL, 'key' => '9.99'],
+            'True under boolean'          => ['kind' => ValueKind::BOOLEAN, 'key' => true],
+            'False under boolean'         => ['kind' => ValueKind::BOOLEAN, 'key' => false],
+            'Zero under boolean'          => ['kind' => ValueKind::BOOLEAN, 'key' => 0],
+            'One as text, under boolean'  => ['kind' => ValueKind::BOOLEAN, 'key' => '1'],
+            'Zero as text, under boolean' => ['kind' => ValueKind::BOOLEAN, 'key' => '0']
+        ];
+    }
+
+    public static function brokenOffsets(): array
+    {
+        return [
+            'Empty text'                  => ['createdAt' => ''],
+            'Four digits'                 => ['createdAt' => '2026-01-15 10:30:00+0100'],
+            'Two spaces'                  => ['createdAt' => '2026-01-15 10:30:00  +01'],
+            'No seconds'                  => ['createdAt' => '2026-01-15 10:30+01'],
+            'Date with hours'             => ['createdAt' => '2026-01-15 +01'],
+            'Trailing line break'         => ['createdAt' => "2026-01-15 10:30:00+00\n"],
+            'Space and line break'        => ['createdAt' => "2026-01-15 10:30:00 +00:00\n"],
+            'Before the first year, UTC'  => ['createdAt' => '0001-01-01 00:00:00+05'],
+            'After the last year, in UTC' => ['createdAt' => '9999-12-31 23:59:59-03']
+        ];
+    }
+
+    public static function storedOffsets(): array
+    {
+        return [
+            'Date alone'                 => ['createdAt' => '2026-01-15'],
+            'Hours and minutes'          => ['createdAt' => '2026-01-15T10:30:00+05:30'],
+            'Hours only, in UTC'         => ['createdAt' => '2026-01-15 10:30:00+00'],
+            'Hours only, with fraction'  => ['createdAt' => '2026-01-15 10:30:00.123456-03'],
+            'After a space'              => ['createdAt' => '2026-01-15 10:30:00.1234567 -03:00'],
+            'After a space, hours alone' => ['createdAt' => '2026-01-15 10:30:00 +00']
         ];
     }
 

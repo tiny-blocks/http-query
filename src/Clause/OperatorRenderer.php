@@ -15,6 +15,9 @@ interface OperatorRenderer
     /**
      * Renders the comparison against the column into a predicate fragment.
      *
+     * <p>The SQL of the fragment is written between parentheses, so an <code>OR</code> in it stays apart from the
+     * other conditions. An empty fragment adds no condition.</p>
+     *
      * @param FilterColumn $column The column the comparison field maps to.
      * @param int $offset The number of placeholders already bound by earlier fragments.
      * @param Comparison $comparison The comparison to render against the column.

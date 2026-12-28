@@ -4,15 +4,12 @@ declare(strict_types=1);
 
 namespace Test\TinyBlocks\HttpQuery\Unit;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use ReflectionClass;
-use ReflectionMethod;
 use Test\TinyBlocks\HttpQuery\Models\Query;
 use TinyBlocks\Http\LinkRelation;
 use TinyBlocks\HttpQuery\Comparison;
 use TinyBlocks\HttpQuery\Group;
-use TinyBlocks\HttpQuery\Internal\Rsql\Renderer;
-use TinyBlocks\HttpQuery\Internal\Uri;
 use TinyBlocks\HttpQuery\Links;
 use TinyBlocks\HttpQuery\LogicalOperator;
 use TinyBlocks\HttpQuery\Navigation;
@@ -21,9 +18,31 @@ use TinyBlocks\HttpQuery\Offset\Pagination;
 use TinyBlocks\HttpQuery\Operator;
 use TinyBlocks\HttpQuery\PreservedParameters;
 use TinyBlocks\HttpQuery\Sort;
+use Uri\Rfc3986\Uri;
 
 final class LinksTest extends TestCase
 {
+    #[DataProvider('baseUris')]
+    public function testToArrayWhenBaseUriGivenThenTheLinkKeepsItsParts(string $baseUri, string $template): void
+    {
+        /** @Given a base URI and the place its link gives to the written parameters */
+
+        /** @When rendering the navigation over that base URI */
+        $links = Links::from(
+            self: Pagination::fromPage(page: 1, perPage: 20),
+            sort: Sort::fromExpression(expression: ''),
+            filter: Comparison::of(field: 'status', values: ['paid'], operator: Operator::EQUAL),
+            baseUri: $baseUri,
+            navigation: Navigation::empty(),
+            preserved: PreservedParameters::from(parameters: ['window' => ['from' => '2026-10-01']])
+        );
+
+        /** @Then the link carries each parameter once, and the fragment at the end */
+        $written = 'filter=status==paid&window%5Bfrom%5D=2026-10-01&page%5Bnumber%5D=1&page%5Bsize%5D=20';
+
+        self::assertSame(sprintf($template, $written), $links->toArray()['self']);
+    }
+
     public function testToArrayWhenReservedCharacterInValueThenQuotesIt(): void
     {
         /** @Given a comparison whose value carries a space */
@@ -40,7 +59,7 @@ final class LinksTest extends TestCase
 
         /** @Then the self link renders the value within double quotes */
         self::assertSame(
-            '/v1/orders?filter=name==%22John%20Doe%22&page[number]=1&page[size]=20',
+            '/v1/orders?filter=name==%22John%20Doe%22&page%5Bnumber%5D=1&page%5Bsize%5D=20',
             $links->toArray()['self']
         );
     }
@@ -66,10 +85,10 @@ final class LinksTest extends TestCase
 
         /** @Then the navigation exposes the self, first, previous, and last relations in that order */
         self::assertSame([
-            'self'  => '/v1/orders?page[number]=24&page[size]=20',
-            'first' => '/v1/orders?page[number]=1&page[size]=20',
-            'prev'  => '/v1/orders?page[number]=23&page[size]=20',
-            'last'  => '/v1/orders?page[number]=24&page[size]=20'
+            'self'  => '/v1/orders?page%5Bnumber%5D=24&page%5Bsize%5D=20',
+            'first' => '/v1/orders?page%5Bnumber%5D=1&page%5Bsize%5D=20',
+            'prev'  => '/v1/orders?page%5Bnumber%5D=23&page%5Bsize%5D=20',
+            'last'  => '/v1/orders?page%5Bnumber%5D=24&page%5Bsize%5D=20'
         ], $links->toArray());
 
         /** @And the navigation carries no next relation */
@@ -98,7 +117,7 @@ final class LinksTest extends TestCase
 
         /** @Then the self link leaves the tighter-binding AND group unwrapped */
         self::assertSame(
-            '/v1/orders?filter=a==1;b==2,c==3&page[number]=1&page[size]=20',
+            '/v1/orders?filter=a==1%3Bb==2%2Cc==3&page%5Bnumber%5D=1&page%5Bsize%5D=20',
             $links->toArray()['self']
         );
     }
@@ -119,9 +138,29 @@ final class LinksTest extends TestCase
 
         /** @Then the self link escapes the quote and the backslash within the double-quoted value */
         self::assertSame(
-            '/v1/orders?filter=name==%22a%5C%22b%5C%5Cc%22&page[number]=1&page[size]=20',
+            '/v1/orders?filter=name==%22a%5C%22b%5C%5Cc%22&page%5Bnumber%5D=1&page%5Bsize%5D=20',
             $links->toArray()['self']
         );
+    }
+
+    #[DataProvider('groupsWithEmptyChildren')]
+    public function testToArrayWhenGroupHasAnEmptyChildThenTheLinkLeavesItOut(Group $group, string $expected): void
+    {
+        /** @Given a group with an empty child and the filter its link carries */
+
+        /** @When rendering the navigation for a page carrying that group */
+        $links = Links::from(
+            self: Pagination::fromPage(page: 1, perPage: 20),
+            sort: Sort::fromExpression(expression: ''),
+            filter: $group,
+            baseUri: '/v1/orders',
+            navigation: Navigation::empty()
+        );
+
+        /** @Then the self link carries the other children only */
+        $template = '/v1/orders?%spage%%5Bnumber%%5D=1&page%%5Bsize%%5D=20';
+
+        self::assertSame(sprintf($template, $expected), $links->toArray()['self']);
     }
 
     public function testToArrayWhenInListFilterThenRendersParenthesizedValues(): void
@@ -140,7 +179,7 @@ final class LinksTest extends TestCase
 
         /** @Then the self link wraps the comma-joined values in parentheses */
         self::assertSame(
-            '/v1/orders?filter=role=in=(admin,user)&page[number]=1&page[size]=20',
+            '/v1/orders?filter=role=in=(admin%2Cuser)&page%5Bnumber%5D=1&page%5Bsize%5D=20',
             $links->toArray()['self']
         );
     }
@@ -167,7 +206,7 @@ final class LinksTest extends TestCase
 
         /** @Then the self link wraps the tighter-binding OR group in parentheses */
         self::assertSame(
-            '/v1/orders?filter=(a==1,b==2);c==3&page[number]=1&page[size]=20',
+            '/v1/orders?filter=(a==1%2Cb==2)%3Bc==3&page%5Bnumber%5D=1&page%5Bsize%5D=20',
             $links->toArray()['self']
         );
     }
@@ -193,10 +232,10 @@ final class LinksTest extends TestCase
 
         /** @Then the navigation exposes the self, first, next, and last relations in that order */
         self::assertSame([
-            'self'  => '/v1/orders?page[number]=1&page[size]=20',
-            'first' => '/v1/orders?page[number]=1&page[size]=20',
-            'next'  => '/v1/orders?page[number]=2&page[size]=20',
-            'last'  => '/v1/orders?page[number]=24&page[size]=20'
+            'self'  => '/v1/orders?page%5Bnumber%5D=1&page%5Bsize%5D=20',
+            'first' => '/v1/orders?page%5Bnumber%5D=1&page%5Bsize%5D=20',
+            'next'  => '/v1/orders?page%5Bnumber%5D=2&page%5Bsize%5D=20',
+            'last'  => '/v1/orders?page%5Bnumber%5D=24&page%5Bsize%5D=20'
         ], $links->toArray());
 
         /** @And the navigation carries no previous relation */
@@ -224,10 +263,10 @@ final class LinksTest extends TestCase
 
         /** @Then the navigation exposes the self, first, previous, and next relations preserving filter and sort */
         self::assertSame([
-            'self'  => '/v1/orders?filter=status==paid&sort=-created_at,id&page[number]=3&page[size]=20',
-            'first' => '/v1/orders?filter=status==paid&sort=-created_at,id&page[number]=1&page[size]=20',
-            'prev'  => '/v1/orders?filter=status==paid&sort=-created_at,id&page[number]=2&page[size]=20',
-            'next'  => '/v1/orders?filter=status==paid&sort=-created_at,id&page[number]=4&page[size]=20'
+            'self'  => '/v1/orders?filter=status==paid&sort=-created_at%2Cid&page%5Bnumber%5D=3&page%5Bsize%5D=20',
+            'first' => '/v1/orders?filter=status==paid&sort=-created_at%2Cid&page%5Bnumber%5D=1&page%5Bsize%5D=20',
+            'prev'  => '/v1/orders?filter=status==paid&sort=-created_at%2Cid&page%5Bnumber%5D=2&page%5Bsize%5D=20',
+            'next'  => '/v1/orders?filter=status==paid&sort=-created_at%2Cid&page%5Bnumber%5D=4&page%5Bsize%5D=20'
         ], $links->toArray());
     }
 
@@ -250,7 +289,7 @@ final class LinksTest extends TestCase
 
         /** @Then the self link joins the children with the OR token */
         self::assertSame(
-            '/v1/orders?filter=a==1,b==2&page[number]=1&page[size]=20',
+            '/v1/orders?filter=a==1%2Cb==2&page%5Bnumber%5D=1&page%5Bsize%5D=20',
             $links->toArray()['self']
         );
     }
@@ -300,21 +339,56 @@ final class LinksTest extends TestCase
 
         /** @Then the self link joins the children with the AND token */
         self::assertSame(
-            '/v1/orders?filter=a==1;b==2&page[number]=1&page[size]=20',
+            '/v1/orders?filter=a==1%3Bb==2&page%5Bnumber%5D=1&page%5Bsize%5D=20',
             $links->toArray()['self']
         );
     }
 
-    public function testConstructorWhenInvokedThroughReflectionThenInstantiatesTheStaticOnlyUri(): void
+    public function testToArrayWhenThousandPreservedValuesGivenThenTheBaseUriRepeatsNone(): void
     {
-        /** @Given an uninitialized instance of the static-only URI assembler */
-        $uri = new ReflectionClass(Uri::class)->newInstanceWithoutConstructor();
+        /** @Given a list of a thousand values followed by another preserved parameter */
+        $preserved = PreservedParameters::from(parameters: [
+            'ids'  => array_fill(0, 1000, '7'),
+            'zone' => 'UTC'
+        ]);
 
-        /** @When invoking its otherwise-uncallable private constructor */
-        new ReflectionMethod(Uri::class, '__construct')->invoke($uri);
+        /** @When rendering the navigation over a base URI that carries that last parameter */
+        $links = Links::from(
+            self: Pagination::fromPage(page: 1, perPage: 20),
+            sort: Sort::fromExpression(expression: ''),
+            filter: Group::none(),
+            baseUri: '/v1/orders?zone=BRT&tenant=7',
+            navigation: Navigation::empty(),
+            preserved: $preserved
+        );
 
-        /** @Then the static-only URI assembler is instantiated */
-        self::assertInstanceOf(Uri::class, $uri);
+        /** @Then the link keeps only the parameter that the base URI alone carries */
+        self::assertStringStartsWith('/v1/orders?tenant=7&ids%5B0%5D=7&', $links->toArray()['self']);
+    }
+
+    public function testToArrayWhenFilterSortAndPreservedParametersGivenThenEveryLinkIsAValidUri(): void
+    {
+        /** @Given a navigation exposing the next page */
+        $navigation = Navigation::empty()->with(
+            target: Pagination::fromPage(page: 2, perPage: 20),
+            relation: LinkRelation::NEXT
+        );
+
+        /** @When rendering it with brackets, semicolons, and commas in every parameter */
+        $links = Links::from(
+            self: Pagination::fromPage(page: 1, perPage: 20),
+            sort: Sort::fromExpression(expression: '-created_at,id'),
+            filter: Comparison::of(field: 'name', values: ['[a];b', 'c,d'], operator: Operator::IN),
+            baseUri: '/v1/orders',
+            navigation: $navigation,
+            preserved: PreservedParameters::from(parameters: ['window' => ['[from]' => '[1;2,3]']])
+        );
+
+        /** @Then the self link is a URI of RFC 3986 */
+        self::assertNotNull(Uri::parse($links->toArray()['self']));
+
+        /** @And so is the next one */
+        self::assertNotNull(Uri::parse($links->toArray()['next']));
     }
 
     public function testToHeaderWhenPageInTheMiddleThenFoldsEveryRelationIntoOneCommaJoinedValue(): void
@@ -338,11 +412,11 @@ final class LinksTest extends TestCase
 
         /** @Then every present relation is folded into one comma-joined Link header value */
         self::assertSame(['Link' => [implode(', ', [
-            '</v1/orders?filter=status==paid&sort=-created_at,id&page[number]=3&page[size]=20>; rel="self"',
-            '</v1/orders?filter=status==paid&sort=-created_at,id&page[number]=1&page[size]=20>; rel="first"',
-            '</v1/orders?filter=status==paid&sort=-created_at,id&page[number]=2&page[size]=20>; rel="prev"',
-            '</v1/orders?filter=status==paid&sort=-created_at,id&page[number]=4&page[size]=20>; rel="next"',
-            '</v1/orders?filter=status==paid&sort=-created_at,id&page[number]=24&page[size]=20>; rel="last"'
+            '</v1/orders?filter=status==paid&sort=-created_at%2Cid&page%5Bnumber%5D=3&page%5Bsize%5D=20>; rel="self"',
+            '</v1/orders?filter=status==paid&sort=-created_at%2Cid&page%5Bnumber%5D=1&page%5Bsize%5D=20>; rel="first"',
+            '</v1/orders?filter=status==paid&sort=-created_at%2Cid&page%5Bnumber%5D=2&page%5Bsize%5D=20>; rel="prev"',
+            '</v1/orders?filter=status==paid&sort=-created_at%2Cid&page%5Bnumber%5D=4&page%5Bsize%5D=20>; rel="next"',
+            '</v1/orders?filter=status==paid&sort=-created_at%2Cid&page%5Bnumber%5D=24&page%5Bsize%5D=20>; rel="last"'
         ])]], $header->toArray());
     }
 
@@ -367,24 +441,12 @@ final class LinksTest extends TestCase
 
         /** @Then the navigation exposes every relation in semantic order preserving filter and sort */
         self::assertSame([
-            'self'  => '/v1/orders?filter=status==paid&sort=-created_at,id&page[number]=3&page[size]=20',
-            'first' => '/v1/orders?filter=status==paid&sort=-created_at,id&page[number]=1&page[size]=20',
-            'prev'  => '/v1/orders?filter=status==paid&sort=-created_at,id&page[number]=2&page[size]=20',
-            'next'  => '/v1/orders?filter=status==paid&sort=-created_at,id&page[number]=4&page[size]=20',
-            'last'  => '/v1/orders?filter=status==paid&sort=-created_at,id&page[number]=24&page[size]=20'
+            'self'  => '/v1/orders?filter=status==paid&sort=-created_at%2Cid&page%5Bnumber%5D=3&page%5Bsize%5D=20',
+            'first' => '/v1/orders?filter=status==paid&sort=-created_at%2Cid&page%5Bnumber%5D=1&page%5Bsize%5D=20',
+            'prev'  => '/v1/orders?filter=status==paid&sort=-created_at%2Cid&page%5Bnumber%5D=2&page%5Bsize%5D=20',
+            'next'  => '/v1/orders?filter=status==paid&sort=-created_at%2Cid&page%5Bnumber%5D=4&page%5Bsize%5D=20',
+            'last'  => '/v1/orders?filter=status==paid&sort=-created_at%2Cid&page%5Bnumber%5D=24&page%5Bsize%5D=20'
         ], $links->toArray());
-    }
-
-    public function testConstructorWhenInvokedThroughReflectionThenInstantiatesTheStaticOnlyRenderer(): void
-    {
-        /** @Given an uninitialized instance of the static-only RSQL renderer */
-        $renderer = new ReflectionClass(Renderer::class)->newInstanceWithoutConstructor();
-
-        /** @When invoking its otherwise-uncallable private constructor */
-        new ReflectionMethod(Renderer::class, '__construct')->invoke($renderer);
-
-        /** @Then the static-only RSQL renderer is instantiated */
-        self::assertInstanceOf(Renderer::class, $renderer);
     }
 
     public function testToArrayWhenPreservedParametersGivenThenEveryUriCarriesThemBeforeThePagination(): void
@@ -410,8 +472,8 @@ final class LinksTest extends TestCase
 
         /** @Then the self and next links carry the parameters between the sort and the pagination */
         self::assertSame([
-            'self' => '/v1/overrides?sort=id&from=2026-10-01&to=2026-10-31&page[number]=1&page[size]=20',
-            'next' => '/v1/overrides?sort=id&from=2026-10-01&to=2026-10-31&page[number]=2&page[size]=20'
+            'self' => '/v1/overrides?sort=id&from=2026-10-01&to=2026-10-31&page%5Bnumber%5D=1&page%5Bsize%5D=20',
+            'next' => '/v1/overrides?sort=id&from=2026-10-01&to=2026-10-31&page%5Bnumber%5D=2&page%5Bsize%5D=20'
         ], $links->toArray());
     }
 
@@ -419,9 +481,6 @@ final class LinksTest extends TestCase
     {
         /** @Given a comparison whose value carries query-unsafe and RSQL-structural characters */
         $filter = Comparison::of(field: 'name', values: ["a&b#c%d=e;f,g(h)i!j k\r\n"], operator: Operator::EQUAL);
-
-        /** @And the readable link the decoded query is expected to round-trip to */
-        $template = '/v1/orders?filter=%s&page[number]=1&page[size]=20';
 
         /** @When rendering the self link for a page carrying that filter */
         $self = Links::from(
@@ -432,13 +491,80 @@ final class LinksTest extends TestCase
             navigation: Navigation::empty()
         )->toArray()['self'];
 
-        /** @Then the unsafe characters stay percent-encoded while the structural and unreserved ones stay readable */
-        self::assertSame(
-            '/v1/orders?filter=name==%22a%26b%23c%25d=e;f,g(h)i!j%20k%0D%0A%22&page[number]=1&page[size]=20',
-            $self
-        );
+        /** @Then only the characters that are safe in a query and in a Link header stay readable */
+        $template = '/v1/orders?filter=%s&page%%5Bnumber%%5D=1&page%%5Bsize%%5D=20';
 
-        /** @And URL-decoding the link recovers the readable form carrying the rendered RSQL */
-        self::assertSame(sprintf($template, Renderer::from(filter: $filter)), rawurldecode($self));
+        self::assertSame(sprintf($template, 'name==%22a%26b%23c%25d=e%3Bf%2Cg(h)i!j%20k%0D%0A%22'), $self);
+
+        /** @And URL-decoding the link recovers the filter with its value within double quotes */
+        self::assertSame(
+            "/v1/orders?filter=name==\"a&b#c%d=e;f,g(h)i!j k\r\n\"&page[number]=1&page[size]=20",
+            rawurldecode($self)
+        );
+    }
+
+    public static function baseUris(): array
+    {
+        return [
+            'Path'                      => [
+                'baseUri'  => '/v1/orders',
+                'template' => '/v1/orders?%s'
+            ],
+            'Query'                     => [
+                'baseUri'  => '/v1/orders?tenant=7&ids[]=1&ids[]=2',
+                'template' => '/v1/orders?tenant=7&ids[]=1&ids[]=2&%s'
+            ],
+            'Fragment'                  => [
+                'baseUri'  => '/v1/orders#top?tenant=7#end',
+                'template' => '/v1/orders?%s#top?tenant=7#end'
+            ],
+            'Empty query'               => [
+                'baseUri'  => '/v1/orders?',
+                'template' => '/v1/orders?%s'
+            ],
+            'Query and fragment'        => [
+                'baseUri'  => 'https://api.example.com/v1/orders?tenant=7?b#top',
+                'template' => 'https://api.example.com/v1/orders?tenant=7?b&%s#top'
+            ],
+            'Query of the request'      => [
+                'baseUri'  => '/v1/orders?tenant=7&filter=status==paid&window%5Bfrom%5D=2026-10-01&page%5Bsize%5D=20',
+                'template' => '/v1/orders?tenant=7&%s'
+            ],
+            'Only written parameters'   => [
+                'baseUri'  => '/v1/orders?page[number]=9&window[to]=2026-10-31&&sort=id',
+                'template' => '/v1/orders?%s'
+            ],
+            'Names that start the same' => [
+                'baseUri'  => '/v1/orders?pages=9&sorted=1&filters&windows[from]=1',
+                'template' => '/v1/orders?pages=9&sorted=1&filters&windows[from]=1&%s'
+            ]
+        ];
+    }
+
+    public static function groupsWithEmptyChildren(): array
+    {
+        $paid = Comparison::of(field: 'status', values: ['paid'], operator: Operator::EQUAL);
+        $total = Comparison::of(field: 'total', values: ['7'], operator: Operator::EQUAL);
+        $empty = Group::of(filters: [Group::none()], operator: LogicalOperator::OR);
+        $filter = 'filter=status==paid%3Btotal==7&';
+
+        return [
+            'First'  => [
+                'group'    => Group::of(filters: [Group::none(), $paid, $total], operator: LogicalOperator::AND),
+                'expected' => $filter
+            ],
+            'Middle' => [
+                'group'    => Group::of(filters: [$paid, $empty, $total], operator: LogicalOperator::AND),
+                'expected' => $filter
+            ],
+            'Last'   => [
+                'group'    => Group::of(filters: [$paid, $total, Group::none()], operator: LogicalOperator::AND),
+                'expected' => $filter
+            ],
+            'Every'  => [
+                'group'    => Group::of(filters: [Group::none(), $empty], operator: LogicalOperator::AND),
+                'expected' => ''
+            ]
+        ];
     }
 }

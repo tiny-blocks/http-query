@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Test\TinyBlocks\HttpQuery\Unit\Offset;
 
+use Generator;
 use PHPUnit\Framework\TestCase;
 use Test\TinyBlocks\HttpQuery\Models\Query;
 use TinyBlocks\Collection\KeyPreservation;
@@ -14,6 +15,29 @@ use TinyBlocks\HttpQuery\Offset\Pagination;
 
 final class SliceTest extends TestCase
 {
+    public function testFromWhenRowsComeInTwoBatchesThenNoRowIsLost(): void
+    {
+        /** @Given rows read in two batches whose keys repeat */
+        $rows = static function (): Generator {
+            yield from [['id' => 1], ['id' => 2]];
+            yield from [['id' => 3], ['id' => 4]];
+        };
+
+        /** @And a criteria with a page size of three */
+        $criteria = Criteria::fromQueryWithDefaultSchema(
+            request: Query::from(parameters: ['page' => ['size' => '3']])
+        );
+
+        /** @When building the slice from them */
+        $slice = $criteria->slice(items: $rows());
+
+        /** @Then it carries the first rows in the given order */
+        self::assertSame([['id' => 1], ['id' => 2], ['id' => 3]], $slice->items()->toArray());
+
+        /** @And the row beyond the page size tells that there is a next page */
+        self::assertTrue($slice->hasNext());
+    }
+
     public function testToResponseWhenSliceGivenThenRendersBodyAndLinkHeader(): void
     {
         /** @Given a criteria on the second page with a page size of three */
@@ -37,19 +61,19 @@ final class SliceTest extends TestCase
                 'has_previous' => true
             ],
             'links' => [
-                'self'  => '/v1/orders?page[number]=2&page[size]=3',
-                'first' => '/v1/orders?page[number]=1&page[size]=3',
-                'prev'  => '/v1/orders?page[number]=1&page[size]=3',
-                'next'  => '/v1/orders?page[number]=3&page[size]=3'
+                'self'  => '/v1/orders?page%5Bnumber%5D=2&page%5Bsize%5D=3',
+                'first' => '/v1/orders?page%5Bnumber%5D=1&page%5Bsize%5D=3',
+                'prev'  => '/v1/orders?page%5Bnumber%5D=1&page%5Bsize%5D=3',
+                'next'  => '/v1/orders?page%5Bnumber%5D=3&page%5Bsize%5D=3'
             ]
         ], json_decode($response->getBody()->getContents(), true));
 
         /** @And the Link header folds the self, first, previous, and next relations */
         self::assertSame(implode(', ', [
-            '</v1/orders?page[number]=2&page[size]=3>; rel="self"',
-            '</v1/orders?page[number]=1&page[size]=3>; rel="first"',
-            '</v1/orders?page[number]=1&page[size]=3>; rel="prev"',
-            '</v1/orders?page[number]=3&page[size]=3>; rel="next"'
+            '</v1/orders?page%5Bnumber%5D=2&page%5Bsize%5D=3>; rel="self"',
+            '</v1/orders?page%5Bnumber%5D=1&page%5Bsize%5D=3>; rel="first"',
+            '</v1/orders?page%5Bnumber%5D=1&page%5Bsize%5D=3>; rel="prev"',
+            '</v1/orders?page%5Bnumber%5D=3&page%5Bsize%5D=3>; rel="next"'
         ]), $response->getHeaderLine('Link'));
     }
 

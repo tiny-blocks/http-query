@@ -7,7 +7,7 @@ namespace TinyBlocks\HttpQuery\Internal;
 final class Iso8601
 {
     private const string PATTERN = '/^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})'
-        . '(?:[T ](?:[01]\d|2[0-3])(?::[0-5]\d){2}(?:\.\d{1,9})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)?)?$/D';
+        . '(?:[T ](?:[01]\d|2[0-3])(?::[0-5]\d){2}(?:\.\d{1,9})?(?:Z|[+-](?:(?:0\d|1[0-3]):[0-5]\d|14:00))?)?$/D';
     private const array BOUNDARY_YEARS = ['0001', '9999'];
 
     private function __construct()

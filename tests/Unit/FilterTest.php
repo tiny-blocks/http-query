@@ -28,6 +28,8 @@ final class FilterTest extends TestCase
             ->filterable(field: 'a', operators: Operator::cases())
             ->filterable(field: 'b', operators: Operator::cases())
             ->filterable(field: 'c', operators: Operator::cases())
+            ->filterable(field: 'or', operators: Operator::cases())
+            ->filterable(field: 'and', operators: Operator::cases())
             ->filterable(field: 'role', operators: Operator::cases())
             ->filterable(field: 'name', operators: Operator::cases())
             ->filterable(field: 'status', operators: Operator::cases());
@@ -101,6 +103,42 @@ final class FilterTest extends TestCase
 
         /** @When building the criteria from the query */
         Criteria::fromQuery(schema: $this->schema, request: $query);
+    }
+
+    public function testFromQueryWhenUnquotedValueHasATabThenTheTabBelongsToIt(): void
+    {
+        /** @Given a query whose unquoted value starts and ends with a tab */
+        $query = Query::from(parameters: ['filter' => "a==\t1\t"]);
+
+        /** @When reading the validated comparisons */
+        $comparisons = Criteria::fromQuery(schema: $this->schema, request: $query)->comparisons();
+
+        /** @Then the comparison carries the value with both tabs */
+        self::assertSame("\t1\t", $comparisons[0]->firstValue());
+    }
+
+    #[DataProvider('equivalentExpressions')]
+    public function testFromQueryWhenAnotherRsqlFormIsUsedThenReadsTheSameFilter(
+        string $expression,
+        string $equivalent
+    ): void {
+        /** @Given a schema that accepts any filter shape */
+        $schema = $this->schema->allowDisjunction();
+
+        /** @And the filter of the equivalent expression written with the canonical tokens */
+        $expected = Criteria::fromQuery(
+            schema: $schema,
+            request: Query::from(parameters: ['filter' => $equivalent])
+        )->filter();
+
+        /** @When reading the filter of the expression */
+        $filter = Criteria::fromQuery(
+            schema: $schema,
+            request: Query::from(parameters: ['filter' => $expression])
+        )->filter();
+
+        /** @Then both are the same tree */
+        self::assertEquals($expected, $filter);
     }
 
     public function testFromQueryWhenDoubleQuotedValueThenComparisonStripsQuotes(): void
@@ -247,6 +285,33 @@ final class FilterTest extends TestCase
         ], $comparisons);
     }
 
+    public function testFromQueryWhenShortOperatorThenTheLinksCarryTheCanonicalToken(): void
+    {
+        /** @Given a query whose filter uses the short operators and the word of the connective */
+        $query = Query::from(parameters: ['filter' => 'a >= 100 and b < 5']);
+
+        /** @When the links of its page are rendered */
+        $links = Criteria::fromQuery(schema: $this->schema, request: $query)
+            ->page(items: [], total: 0)
+            ->toResponse(baseUri: '/v1/orders')
+            ->getHeaderLine('Link');
+
+        /** @Then the filter is written with the canonical tokens */
+        self::assertStringContainsString('filter=a=ge=100%3Bb=lt=5&', $links);
+    }
+
+    public function testFromQueryWhenWordOrIsUsedThenStillNeedsTheDisjunctionAllowed(): void
+    {
+        /** @Given a query joining two comparisons with the word of the OR connective */
+        $query = Query::from(parameters: ['filter' => 'a==1 or b==2']);
+
+        /** @Then an exception indicating the filter shape is not supported is raised */
+        $this->expectException(FilterShapeNotSupported::class);
+
+        /** @When building the criteria under a schema that does not allow a disjunction */
+        Criteria::fromQuery(schema: $this->schema, request: $query);
+    }
+
     public function testFromQueryWhenDateTimeValueMatchesKindThenComparisonIsReturned(): void
     {
         /** @Given a schema allowing a date-time field under the greater-than operator */
@@ -298,6 +363,25 @@ final class FilterTest extends TestCase
         /** @Then an exception indicating the value is not permitted is raised */
         $this->expectException(FilterValueNotAllowed::class);
         $this->expectExceptionMessage('Value is not permitted for filter field <status>.');
+
+        /** @When building the criteria from the query */
+        Criteria::fromQuery(schema: $schema, request: $query);
+    }
+
+    #[DataProvider('repeatedDeclarations')]
+    public function testFromQueryWhenFieldIsDeclaredTwiceThenTheFirstDeclarationCounts(string $field): void
+    {
+        /** @Given a schema that declares the field first with a list of values and then without one */
+        $schema = Schema::create()
+            ->filterable(field: $field, operators: [Operator::EQUAL], allowedValues: ['paid'])
+            ->filterable(field: $field, operators: [Operator::EQUAL]);
+
+        /** @And a query with a value outside the list */
+        $template = '%s==draft';
+        $query = Query::from(parameters: ['filter' => sprintf($template, $field)]);
+
+        /** @Then an exception indicating the filter value is not allowed is raised */
+        $this->expectException(FilterValueNotAllowed::class);
 
         /** @When building the criteria from the query */
         Criteria::fromQuery(schema: $schema, request: $query);
@@ -476,6 +560,18 @@ final class FilterTest extends TestCase
         Criteria::fromQuery(schema: $schema, request: $query);
     }
 
+    public function testFromQueryWhenAndGroupIsInsideAnotherThenThrowsFilterShapeNotSupported(): void
+    {
+        /** @Given a query whose AND group has another AND group between parentheses */
+        $query = Query::from(parameters: ['filter' => 'a==1;(b==2;c==3)']);
+
+        /** @Then an exception indicating the filter shape is not supported is raised */
+        $this->expectException(FilterShapeNotSupported::class);
+
+        /** @When building the criteria from the query */
+        Criteria::fromQuery(schema: $this->schema, request: $query);
+    }
+
     public function testFromQueryWhenDisjunctionOfPersonalValuesThenMessageOmitsTheExpression(): void
     {
         /** @Given a query whose filter is an OR group of two client names */
@@ -530,6 +626,46 @@ final class FilterTest extends TestCase
         Criteria::fromQuery(schema: $this->schema, request: $query);
     }
 
+    public static function repeatedDeclarations(): array
+    {
+        return [
+            'Named by letters' => ['field' => 'status'],
+            'Named by digits'  => ['field' => '2026']
+        ];
+    }
+
+    public static function equivalentExpressions(): array
+    {
+        return [
+            'Less than sign'             => ['expression' => 'a<100', 'equivalent' => 'a=lt=100'],
+            'Greater than sign'          => ['expression' => 'a>100', 'equivalent' => 'a=gt=100'],
+            'At most sign'               => ['expression' => 'a<=100', 'equivalent' => 'a=le=100'],
+            'At least sign'              => ['expression' => 'a>=100', 'equivalent' => 'a=ge=100'],
+            'Signs in a sequence'        => ['expression' => 'a>1;b<2;c==3', 'equivalent' => 'a=gt=1;b=lt=2;c==3'],
+            'Word and'                   => ['expression' => 'a==1 and b==2', 'equivalent' => 'a==1;b==2'],
+            'Word or'                    => ['expression' => 'a==1 or b==2', 'equivalent' => 'a==1,b==2'],
+            'Words in both levels'       => [
+                'expression' => 'a==1 or b==2 and c==3',
+                'equivalent' => 'a==1,b==2;c==3'
+            ],
+            'Word after two spaces'      => ['expression' => 'a==1  and  b==2', 'equivalent' => 'a==1;b==2'],
+            'Word after a tab and space' => ['expression' => "a==1 \t and b==2", 'equivalent' => 'a==1;b==2'],
+            'Word after a group'         => ['expression' => '(a==1) and (b==2)', 'equivalent' => 'a==1;b==2'],
+            'Word after a list'          => ['expression' => 'a=in=(1,2) and b==2', 'equivalent' => 'a=in=(1,2);b==2'],
+            'Fields named as the words'  => ['expression' => 'and==1 and or==2', 'equivalent' => 'and==1;or==2'],
+            'Value ending as the word'   => ['expression' => 'name==sand and a==1', 'equivalent' => 'name==sand;a==1'],
+            'Spaces around the tokens'   => [
+                'expression' => ' ( a == 1 ; b =in= ( 1 , "2" ) ) , c != 3 ',
+                'equivalent' => '(a==1;b=in=(1,"2")),c!=3'
+            ],
+            'Tabs around the tokens'     => [
+                'expression' => "\t(a==\t'1'\t;b=in=\t(\t'1'\t,'2'\t)\t)\t",
+                'equivalent' => "(a=='1';b=in=('1','2'))"
+            ],
+            'Tab before the operator'    => ['expression' => "a \t== 1", 'equivalent' => 'a==1']
+        ];
+    }
+
     public static function comparisonOperatorCases(): array
     {
         return [
@@ -560,7 +696,27 @@ final class FilterTest extends TestCase
             'Whitespace after value'   => ['expression' => 'a==b c'],
             'Trailing close mark'      => ['expression' => 'a==1)'],
             'Unclosed quoted value'    => ['expression' => 'name=="x'],
-            'Group missing close mark' => ['expression' => '(a==1 ']
+            'Quote closed by another'  => ['expression' => 'name=="x\''],
+            'Group missing close mark' => ['expression' => '(a==1 '],
+            'Empty list'               => ['expression' => 'a=in=()'],
+            'List missing close mark'  => ['expression' => 'a=in=(1,2'],
+            'Reversed sign'            => ['expression' => 'a=>1'],
+            'Two signs'                => ['expression' => 'a<>1'],
+            'Sign without a value'     => ['expression' => 'a>='],
+            'Unfinished operator'      => ['expression' => 'a=ge'],
+            'Equal sign at the end'    => ['expression' => 'a='],
+            'Quote inside a value'     => ['expression' => 'a==1"2"'],
+            'Text after a quote'       => ['expression' => 'a=="1"2'],
+            'Unquoted text of words'   => ['expression' => 'a==John Smith'],
+            'Word without a term'      => ['expression' => 'a==1 and '],
+            'Word at the end'          => ['expression' => 'a==1 and'],
+            'Word stuck to a value'    => ['expression' => 'a==1and b==2'],
+            'Word stuck to a group'    => ['expression' => '(a==1)and b==2'],
+            'Word stuck to a field'    => ['expression' => 'a==1 andb==2'],
+            'Word after a tab alone'   => ['expression' => "(a==1)\tand b==2"],
+            'Word in uppercase'        => ['expression' => 'a==1 AND b==2'],
+            'Unquoted invalid UTF-8'   => ['expression' => "name==\xff"],
+            'Quoted NUL'               => ['expression' => "name==\"a\0b\""]
         ];
     }
 }

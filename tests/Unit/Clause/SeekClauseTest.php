@@ -85,6 +85,24 @@ final class SeekClauseTest extends TestCase
         self::assertSame([], $seek->parameters());
     }
 
+    public function testFromWhenAForgedCursorCarriesInfinityThenBindsItAsItIs(): void
+    {
+        /** @Given a token written by a client whose number is above every floating point one */
+        $token = rtrim(strtr(base64_encode('[1e999]'), '+/', '-_'), '=');
+
+        /** @And a keyset following it */
+        $keyset = Criteria::fromQuery(
+            schema: Schema::create()->sortable(fields: ['a']),
+            request: Query::from(parameters: ['sort' => 'a', 'page' => ['cursor' => $token]])
+        )->keyset();
+
+        /** @When the seek predicate is assembled */
+        $seek = SeekClause::from(keyset: $keyset, columns: FilterColumns::create()->plain(field: 'a', column: 'a'));
+
+        /** @Then the parameter is the number itself */
+        self::assertSame(['seek_0' => INF], $seek->parameters());
+    }
+
     #[DataProvider('keysWithNullsHighest')]
     public function testWithNullsHighestWhenKeyGivenThenFollowsNullsSortedHighest(
         string $sort,
@@ -255,7 +273,9 @@ final class SeekClauseTest extends TestCase
             'Nullable mixed'           => ['sort' => '-paid.at,id'],
             'Two nullable ascending'   => ['sort' => 'paid.at,attempts-made,id'],
             'Two nullable descending'  => ['sort' => '-attempts-made,-paid.at,-id'],
-            'Two nullable, both sides' => ['sort' => 'attempts-made,-paid.at,id']
+            'Two nullable, both sides' => ['sort' => 'attempts-made,-paid.at,id'],
+            'Floating point ascending' => ['sort' => 'rating,id'],
+            'Floating point reversed'  => ['sort' => '-rating,id']
         ];
     }
 
@@ -328,6 +348,24 @@ final class SeekClauseTest extends TestCase
                 'keys'       => [null, null],
                 'sql'        => '1 = 0',
                 'parameters' => []
+            ],
+            'Boolean, true'            => [
+                'sort'       => '-a',
+                'keys'       => [true],
+                'sql'        => '(a < :seek_0 OR a IS NULL)',
+                'parameters' => ['seek_0' => '1']
+            ],
+            'Boolean, false'           => [
+                'sort'       => '-a',
+                'keys'       => [false],
+                'sql'        => '(a < :seek_0 OR a IS NULL)',
+                'parameters' => ['seek_0' => '0']
+            ],
+            'Floating point'           => [
+                'sort'       => '-a',
+                'keys'       => [(0.1 + 0.2)],
+                'sql'        => '(a < :seek_0 OR a IS NULL)',
+                'parameters' => ['seek_0' => '0.30000000000000004']
             ]
         ];
     }

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace TinyBlocks\HttpQuery\Internal\Rsql;
 
+use TinyBlocks\HttpQuery\Comparison;
+use TinyBlocks\HttpQuery\Filter;
+use TinyBlocks\HttpQuery\Group;
 use TinyBlocks\HttpQuery\LogicalOperator;
 
 final readonly class Expression
@@ -12,14 +15,18 @@ final readonly class Expression
     {
     }
 
-    public static function atomic(string $value): Expression
+    public static function from(Filter $filter): Expression
     {
-        return new Expression(value: $value, connective: null);
-    }
-
-    public static function grouped(string $value, LogicalOperator $connective): Expression
-    {
-        return new Expression(value: $value, connective: $connective);
+        return match (true) {
+            $filter instanceof Group      => new Expression(
+                value: RenderedGroup::from(group: $filter)->toString(),
+                connective: $filter->operator()
+            ),
+            $filter instanceof Comparison => new Expression(
+                value: RenderedComparison::from(comparison: $filter)->toString(),
+                connective: null
+            )
+        };
     }
 
     public function value(): string
@@ -29,12 +36,12 @@ final readonly class Expression
 
     public function nestedWithin(LogicalOperator $parent): string
     {
-        if (!is_null($this->connective) && $parent->bindsTighterThan(other: $this->connective)) {
-            $template = '(%s)';
-
-            return sprintf($template, $this->value);
+        if ($this->value === '' || is_null($this->connective) || !$parent->bindsTighterThan(other: $this->connective)) {
+            return $this->value;
         }
 
-        return $this->value;
+        $template = '(%s)';
+
+        return sprintf($template, $this->value);
     }
 }

@@ -63,8 +63,9 @@ final readonly class Keyset
      * Builds the cursor page from the items and an optional ordering-key extractor.
      *
      * <p>When the extractor is omitted, the ordering keys are read from the effective sort fields on
-     * each array-shaped row, so the cursor keys come from the source rows. The next cursor is valid only
-     * under the effective sort.</p>
+     * each array-shaped row, so the cursor keys come from the source rows. A row without one of these fields
+     * gives a next cursor that repeats or loses rows. The next cursor is valid only under the effective sort. See
+     * {@see Token::fromKeys()} for a row that holds an Instant.</p>
      *
      * @template TElement
      * @param iterable<TElement> $items The items fetched for the page size plus one.

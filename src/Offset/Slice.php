@@ -6,6 +6,8 @@ namespace TinyBlocks\HttpQuery\Offset;
 
 use Psr\Http\Message\ResponseInterface;
 use TinyBlocks\Collection\Collection;
+use TinyBlocks\Http\Exceptions\LinkUriIsInvalid;
+use TinyBlocks\Http\Exceptions\ResponseBodyIsNotEncodable;
 use TinyBlocks\Http\LinkRelation;
 use TinyBlocks\HttpQuery\Filter;
 use TinyBlocks\HttpQuery\Internal\Offset\OffsetNavigation;
@@ -14,6 +16,7 @@ use TinyBlocks\HttpQuery\Internal\Window;
 use TinyBlocks\HttpQuery\Navigation;
 use TinyBlocks\HttpQuery\PreservedParameters;
 use TinyBlocks\HttpQuery\Sort;
+use TinyBlocks\Mapper\Exceptions\UnmappableSource;
 
 /**
  * Offset-based slice carrying its items and the next-page hint, without a total element count.
@@ -57,16 +60,11 @@ final readonly class Slice
         Pagination $pagination,
         ?PreservedParameters $preserved = null
     ): Slice {
-        /** @var Collection<TElement> $collection */
-        $collection = Collection::createFrom(elements: $items);
-        $window = Window::from(items: $collection, limit: $pagination->limit());
-
-        /** @var Collection<TElement> $trimmed */
-        $trimmed = $window->items();
+        $window = Window::from(items: $items, limit: $pagination->limit());
 
         return new Slice(
             sort: $sort,
-            items: $trimmed,
+            items: $window->items(),
             filter: $filter,
             paging: OffsetNavigation::from(hasNext: $window->hasNext(), pagination: $pagination),
             preserved: $preserved,
@@ -164,10 +162,20 @@ final readonly class Slice
     }
 
     /**
-     * Returns the slice as a JSON:API response carrying the body and the RFC 8288 Link header.
+     * Returns the slice as a response with the data, meta, and links members of JSON:API, plus the Link header.
      *
-     * @param string $baseUri The base URI the navigation URIs are built on.
+     * <p>A row that is an object is written with <strong>every property, the private ones included</strong>, and
+     * its <code>jsonSerialize</code> is not called. Build the rows as arrays when an object holds a value that must
+     * not leave the server.</p>
+     *
+     * <p>A query of the base URI is kept in every link, without the parameters the links already carry. Declare
+     * <code>Schema::preserving</code> to keep the parameters of the request.</p>
+     *
+     * @param string $baseUri The base URI the navigation URIs are built on. Its path is enough.
      * @return ResponseInterface The response with the data, meta, and links, plus the Link header.
+     * @throws LinkUriIsInvalid If the base URI makes a link that is blank or has a line break or an angle bracket.
+     * @throws ResponseBodyIsNotEncodable If a row or the metadata holds a value that JSON cannot carry.
+     * @throws UnmappableSource If a row contains itself.
      */
     public function toResponse(string $baseUri): ResponseInterface
     {

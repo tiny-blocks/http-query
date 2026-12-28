@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace TinyBlocks\HttpQuery\Clause;
 
 /**
- * Predicate fragment rendered for a single comparison, with its bound parameters.
+ * SQL fragment with its bound parameters: a condition of your own, or the one that a custom operator renders.
+ *
+ * <p>Put a top-level <code>OR</code> in parentheses before the fragment is combined with other clauses.</p>
  */
-final readonly class Fragment
+final readonly class Fragment implements SqlClause
 {
     private function __construct(private string $sql, private array $parameters)
     {
@@ -25,21 +27,16 @@ final readonly class Fragment
         return new Fragment(sql: $sql, parameters: $parameters);
     }
 
-    /**
-     * Returns the rendered SQL fragment.
-     *
-     * @return string The rendered SQL fragment.
-     */
     public function sql(): string
     {
         return $this->sql;
     }
 
-    /**
-     * Returns the values bound to the fragment placeholders.
-     *
-     * @return array<string, mixed> The values bound to the fragment placeholders.
-     */
+    public function isEmpty(): bool
+    {
+        return $this->sql === '';
+    }
+
     public function parameters(): array
     {
         return $this->parameters;

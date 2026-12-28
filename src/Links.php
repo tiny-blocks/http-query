@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace TinyBlocks\HttpQuery;
 
 use TinyBlocks\Collection\Collection;
+use TinyBlocks\Http\Exceptions\LinkUriIsInvalid;
 use TinyBlocks\Http\Link;
 use TinyBlocks\Http\LinkRelation;
-use TinyBlocks\HttpQuery\Internal\Uri;
+use TinyBlocks\HttpQuery\Exceptions\CursorIsNotEncodable;
+use TinyBlocks\HttpQuery\Internal\ResultUri;
 use TinyBlocks\HttpQuery\Internal\WebLink;
 
 /**
@@ -31,13 +33,17 @@ final readonly class Links
     /**
      * Creates a Links from the sort, the page pagination, the filter, the base URI, and the navigation.
      *
+     * <p>A query of the base URI is kept in every URI, without <code>filter</code>, <code>sort</code>,
+     * <code>page</code>, and the preserved parameters. A fragment goes to the end.</p>
+     *
      * @param Sort $sort The sort preserved in every URI.
      * @param Pagination $self The page's own current pagination, rendered as the self link.
      * @param Filter $filter The filter preserved in every URI.
-     * @param string $baseUri The base URI the navigation URIs are built on.
+     * @param string $baseUri The base URI the navigation URIs are built on. Its path is enough.
      * @param Navigation $navigation The navigation the result exposes.
      * @param PreservedParameters|null $preserved The query parameters preserved in every URI, or null for none.
      * @return Links The navigation for the result.
+     * @throws CursorIsNotEncodable If an ordering key value of a cursor pagination cannot be written as JSON.
      */
     public static function from(
         Pagination $self,
@@ -47,22 +53,18 @@ final readonly class Links
         Navigation $navigation,
         ?PreservedParameters $preserved = null
     ): Links {
-        $preservedParameters = ($preserved ?? PreservedParameters::from(parameters: []));
-
-        $uriFor = static fn(Pagination $pagination): string => Uri::from(
+        $uri = ResultUri::from(
             sort: $sort,
             filter: $filter,
             baseUri: $baseUri,
-            preserved: $preservedParameters,
-            pagination: $pagination
+            preserved: ($preserved ?? PreservedParameters::from(parameters: []))
         );
-
-        $current = new WebLink(uri: $uriFor($self), relation: LinkRelation::SELF);
+        $current = new WebLink(uri: $uri->at(pagination: $self), relation: LinkRelation::SELF);
 
         /** @var Collection<WebLink> $links */
         $links = $navigation->targets()->map(
             transformations: static fn(NavigationTarget $target): WebLink => new WebLink(
-                uri: $uriFor($target->target()),
+                uri: $uri->at(pagination: $target->target()),
                 relation: $target->relation()
             )
         );
@@ -90,6 +92,7 @@ final readonly class Links
      * Returns the navigation as an RFC 8288 Link header.
      *
      * @return Link The Link folding self plus every navigation target.
+     * @throws LinkUriIsInvalid If the base URI makes a link that is blank or has a line break or an angle bracket.
      */
     public function toHeader(): Link
     {

@@ -132,7 +132,8 @@ final class SortTest extends TestCase
         return [
             'Trailing comma'   => ['expression' => 'id,'],
             'Just minus sign'  => ['expression' => '-'],
-            'Field with space' => ['expression' => 'a b']
+            'Field with space' => ['expression' => 'a b'],
+            'Inner line break' => ['expression' => "name\n,id"]
         ];
     }
 }

@@ -9,8 +9,13 @@ use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionMethod;
 use Test\TinyBlocks\HttpQuery\Models\CaseInsensitiveContains;
+use Test\TinyBlocks\HttpQuery\Models\ConstantOperatorRenderer;
+use TinyBlocks\HttpQuery\Clause\Every;
+use TinyBlocks\HttpQuery\Clause\FilterColumn;
 use TinyBlocks\HttpQuery\Clause\FilterColumns;
 use TinyBlocks\HttpQuery\Clause\Filters;
+use TinyBlocks\HttpQuery\Clause\Fragment;
+use TinyBlocks\HttpQuery\Clause\OperatorRenderer;
 use TinyBlocks\HttpQuery\Comparison;
 use TinyBlocks\HttpQuery\Exceptions\FilterColumnNotMapped;
 use TinyBlocks\HttpQuery\Group;
@@ -330,7 +335,7 @@ final class FiltersTest extends TestCase
 
         /** @Then the custom rendering is applied to every comparison in the tree */
         self::assertSame(
-            '(LOWER(pme.name) LIKE LOWER(:filter_0) OR LOWER(pme.code) LIKE LOWER(:filter_1))',
+            '((LOWER(pme.name) LIKE LOWER(:filter_0)) OR (LOWER(pme.code) LIKE LOWER(:filter_1)))',
             $filters->sql()
         );
         self::assertSame(['filter_0' => '%acme%', 'filter_1' => '%pix%'], $filters->parameters());
@@ -352,6 +357,25 @@ final class FiltersTest extends TestCase
         self::assertSame(['filter_0' => 'PAID'], $filters->parameters());
     }
 
+    public function testFromWhenCustomRendererWritesNothingThenAddsNoCondition(): void
+    {
+        /** @Given a custom renderer that writes no SQL */
+        $renderer = ConstantOperatorRenderer::from(
+            fragment: Fragment::of(sql: '', parameters: []),
+            operator: Operator::EQUAL
+        );
+
+        /** @When the predicate is assembled with it */
+        $filters = Filters::from(
+            columns: FilterColumns::create()->plain(field: 'name', column: 'cli.name'),
+            comparisons: [Comparison::of(field: 'name', values: ['a'], operator: Operator::EQUAL)],
+            renderers: $renderer
+        );
+
+        /** @Then the predicate is empty */
+        self::assertTrue($filters->isEmpty());
+    }
+
     public function testFromWhenOperatorIsLessThanOrEqualThenRendersAComparison(): void
     {
         /** @Given a comparison with an upper bound */
@@ -370,6 +394,60 @@ final class FiltersTest extends TestCase
         /** @Then the predicate renders a less-than-or-equal comparison */
         self::assertSame('pay.created_at <= :filter_0', $filters->sql());
         self::assertSame(['filter_0' => '2026-12-31'], $filters->parameters());
+    }
+
+    public function testFromWhenCustomRendererRenamesItsParametersThenItIsCalled(): void
+    {
+        /** @Given a custom renderer that renames its parameters */
+        $renderer = new class implements OperatorRenderer {
+            public function render(FilterColumn $target, int $position, Comparison $condition): Fragment
+            {
+                $template = '%s <=> :filter_%d';
+
+                return Fragment::of(
+                    sql: sprintf($template, $target->column(), $position),
+                    parameters: ['filter_0' => $condition->firstValue()]
+                );
+            }
+
+            public function supports(Operator $token): bool
+            {
+                return $token === Operator::EQUAL;
+            }
+        };
+
+        /** @When the predicate is assembled with it */
+        $filters = Filters::from(
+            columns: FilterColumns::create()->plain(field: 'name', column: 'cli.name'),
+            comparisons: [Comparison::of(field: 'name', values: ['a'], operator: Operator::EQUAL)],
+            renderers: $renderer
+        );
+
+        /** @Then both of its methods received their arguments */
+        self::assertSame('(cli.name <=> :filter_0)', $filters->sql());
+        self::assertSame(['filter_0' => 'a'], $filters->parameters());
+    }
+
+    #[DataProvider('emptyLists')]
+    public function testFromWhenListIsEmptyThenRendersAConstantWithoutParameters(Operator $operator, string $sql): void
+    {
+        /** @Given a comparison against an empty list, before another comparison */
+        $comparisons = [
+            Comparison::of(field: 'branch', values: [], operator: $operator),
+            Comparison::of(field: 'status', values: ['paid'], operator: Operator::EQUAL)
+        ];
+
+        /** @When the predicate is assembled */
+        $filters = Filters::from(
+            columns: FilterColumns::create()
+                ->plain(field: 'branch', column: 'ord.branch')
+                ->plain(field: 'status', column: 'ord.status'),
+            comparisons: $comparisons
+        );
+
+        /** @Then the empty list is a constant, and the first placeholder belongs to the other comparison */
+        self::assertSame($sql, $filters->sql());
+        self::assertSame(['filter_0' => 'paid'], $filters->parameters());
     }
 
     public function testFromTreeWhenGroupHasOneChildThenRendersWithoutParentheses(): void
@@ -443,8 +521,53 @@ final class FiltersTest extends TestCase
         );
 
         /** @Then the custom rendering is used instead of the built-in equality */
-        self::assertSame('LOWER(pme.name) LIKE LOWER(:filter_0)', $filters->sql());
+        self::assertSame('(LOWER(pme.name) LIKE LOWER(:filter_0))', $filters->sql());
         self::assertSame(['filter_0' => '%acme%'], $filters->parameters());
+    }
+
+    public function testFromWhenCustomRendererWritesADisjunctionThenItStaysApartFromTheScope(): void
+    {
+        /** @Given a custom renderer that searches two columns */
+        $renderer = ConstantOperatorRenderer::from(
+            fragment: Fragment::of(
+                sql: 'cli.name = :name OR cli.nick = :nick',
+                parameters: ['name' => 'a', 'nick' => 'a']
+            ),
+            operator: Operator::EQUAL
+        );
+
+        /** @And the filter of a client rendered with it */
+        $filters = Filters::from(
+            columns: FilterColumns::create()->plain(field: 'name', column: 'cli.name'),
+            comparisons: [Comparison::of(field: 'name', values: ['a'], operator: Operator::EQUAL)],
+            renderers: $renderer
+        );
+
+        /** @When it is combined with the scope of a tenant */
+        $every = Every::of(Fragment::of(sql: 'cli.tenant = :tenant', parameters: ['tenant' => 'acme']), $filters);
+
+        /** @Then the disjunction is between parentheses, so the scope applies to both sides of it */
+        self::assertSame('cli.tenant = :tenant AND (cli.name = :name OR cli.nick = :nick)', $every->sql());
+        self::assertSame(['tenant' => 'acme', 'name' => 'a', 'nick' => 'a'], $every->parameters());
+    }
+
+    public function testFromWhenListIsEmptyAndACustomRendererSupportsItThenTheRendererDecides(): void
+    {
+        /** @Given a custom renderer that supports IN */
+        $renderer = ConstantOperatorRenderer::from(
+            fragment: Fragment::of(sql: 'ord.branch IS NULL', parameters: []),
+            operator: Operator::IN
+        );
+
+        /** @When a comparison against an empty list is assembled with it */
+        $filters = Filters::from(
+            columns: FilterColumns::create()->plain(field: 'branch', column: 'ord.branch'),
+            comparisons: [Comparison::of(field: 'branch', values: [], operator: Operator::IN)],
+            renderers: $renderer
+        );
+
+        /** @Then the rendering of the custom renderer is used */
+        self::assertSame('(ord.branch IS NULL)', $filters->sql());
     }
 
     public function testFromWhenOperatorStartsWithThenRendersAnchoredLikeAndAppendsTheWildcard(): void
@@ -506,6 +629,14 @@ final class FiltersTest extends TestCase
             $filters->sql()
         );
         self::assertSame(['filter_0' => 'PAID', 'filter_1' => '100', 'filter_2' => '200'], $filters->parameters());
+    }
+
+    public static function emptyLists(): array
+    {
+        return [
+            'In'     => ['operator' => Operator::IN, 'sql' => '1 = 0 AND ord.status = :filter_0'],
+            'Not in' => ['operator' => Operator::NOT_IN, 'sql' => '1 = 1 AND ord.status = :filter_0']
+        ];
     }
 
     public static function wildcardCases(): array

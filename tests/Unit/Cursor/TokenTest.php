@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace Test\TinyBlocks\HttpQuery\Unit\Cursor;
 
+use JsonException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionMethod;
 use TinyBlocks\HttpQuery\Cursor\Token;
 use TinyBlocks\HttpQuery\Exceptions\CursorIsInvalid;
+use TinyBlocks\HttpQuery\Exceptions\CursorIsNotEncodable;
 use TinyBlocks\HttpQuery\Internal\Cursor\CursorCodec;
 use TinyBlocks\HttpQuery\Sort;
+use TinyBlocks\Time\Instant;
 
 final class TokenTest extends TestCase
 {
@@ -92,6 +95,18 @@ final class TokenTest extends TestCase
 
         /** @Then every field is present with a null value */
         self::assertSame(['created_at' => null, 'id' => null], $keyed);
+    }
+
+    public function testToArrayWhenKeyIsAnInstantThenKeepsTheInstant(): void
+    {
+        /** @Given a moment with microseconds */
+        $moment = Instant::fromString(value: '2026-02-17T10:30:00.654321+00:00');
+
+        /** @When reading the keys of a token created from it */
+        $keys = Token::fromKeys(keys: [$moment, 2])->toArray();
+
+        /** @Then the moment is the same one */
+        self::assertSame([$moment, 2], $keys);
     }
 
     public function testFromKeysWhenKeysGivenThenDecodesToTheSameKeys(): void
@@ -213,6 +228,19 @@ final class TokenTest extends TestCase
         self::assertSame(['x', 'y'], $keys);
     }
 
+    #[DataProvider('moments')]
+    public function testToStringWhenKeyIsAnInstantThenCarriesItsMicroseconds(string $moment, string $key): void
+    {
+        /** @Given a token created from a moment */
+        $token = Token::fromKeys(keys: [Instant::fromString(value: $moment), 2]);
+
+        /** @When reading the text of the token */
+        $text = $token->toString();
+
+        /** @Then it carries the whole moment, with a fraction only when there is one */
+        self::assertSame([$key, 2], Token::from(token: $text)->toArray());
+    }
+
     #[DataProvider('otherSorts')]
     public function testBoundToWhenIssuedForAnotherSortThenThrowsCursorIsInvalid(string $expression): void
     {
@@ -300,6 +328,32 @@ final class TokenTest extends TestCase
         self::assertSame(['2024-01-01', 42], $keys);
     }
 
+    #[DataProvider('unencodableKeys')]
+    public function testToStringWhenJsonCannotCarryAKeyThenThrowsCursorIsNotEncodable(
+        float|string $key,
+        string $reason
+    ): void {
+        /** @Given a key value that JSON cannot carry and the reason of its encoder */
+
+        /** @And a token backed by a valid key and that one */
+        $token = Token::fromKeys(keys: [1, $key]);
+
+        try {
+            /** @When reading the text of the token */
+            $token->toString();
+
+            self::fail('CursorIsNotEncodable was expected.');
+        } catch (CursorIsNotEncodable $failure) {
+            /** @Then the message tells the reason and never the value */
+            $template = 'Cursor key values cannot be encoded as JSON: %s.';
+
+            self::assertSame(sprintf($template, $reason), $failure->getMessage());
+
+            /** @And the failure of the encoder is kept */
+            self::assertInstanceOf(JsonException::class, $failure->getPrevious());
+        }
+    }
+
     public function testToArrayWhenTokenCarriesInvalidCharacterThenThrowsCursorIsInvalid(): void
     {
         /** @Given a token carrying a character outside the base64url alphabet */
@@ -350,6 +404,22 @@ final class TokenTest extends TestCase
         $token->toArray();
     }
 
+    public static function moments(): array
+    {
+        return [
+            'Whole second'  => ['moment' => '2026-02-17T10:30:00+00:00', 'key' => '2026-02-17T10:30:00+00:00'],
+            'Another zone'  => [
+                'moment' => '2026-02-17T07:30:00.000001-03:00',
+                'key'    => '2026-02-17T10:30:00.000001+00:00'
+            ],
+            'Tenth of one'  => ['moment' => '2026-02-17T10:30:00.1+00:00', 'key' => '2026-02-17T10:30:00.100000+00:00'],
+            'Microseconds'  => [
+                'moment' => '2026-02-17T10:30:00.654321+00:00',
+                'key'    => '2026-02-17T10:30:00.654321+00:00'
+            ]
+        ];
+    }
+
     public static function otherSorts(): array
     {
         return [
@@ -365,10 +435,23 @@ final class TokenTest extends TestCase
             'Null'                     => ['payload' => 'null'],
             'Not JSON'                 => ['payload' => 'nope'],
             'Map of keys'              => ['payload' => '{"1":7}'],
+            'NUL in a key'             => ['payload' => '[7,"a\u0000b"]'],
             'Nested key'               => ['payload' => '["e9ca40df",[[1]]]'],
             'Map of bound keys'        => ['payload' => '["e9ca40df",{"1":7}]'],
             'Signature is a number'    => ['payload' => '[5,[7]]'],
             'Signature is not present' => ['payload' => '[null,[7]]']
+        ];
+    }
+
+    public static function unencodableKeys(): array
+    {
+        return [
+            'Infinity'     => ['key' => INF, 'reason' => 'Inf and NaN cannot be JSON encoded'],
+            'Not a number' => ['key' => NAN, 'reason' => 'Inf and NaN cannot be JSON encoded'],
+            'Binary text'  => [
+                'key'    => "\xff\x00",
+                'reason' => 'Malformed UTF-8 characters, possibly incorrectly encoded'
+            ]
         ];
     }
 

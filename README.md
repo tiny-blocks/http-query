@@ -16,6 +16,7 @@
         - [Value kinds](#value-kinds)
         - [comparisons](#comparisons)
         - [allowDisjunction](#allowdisjunction)
+        - [toExpression](#toexpression)
     + [Sorting](#sorting)
         - [sortable](#sortable)
         - [defaultSort](#defaultsort)
@@ -46,7 +47,7 @@
         - [preserving](#preserving)
         - [Links](#links)
     + [Polling a change feed](#polling-a-change-feed)
-        - [cursorAfter](#cursorafter)
+        - [pageAfter](#pageafter)
         - [cursorFor](#cursorfor)
         - [Rules for the consumers](#rules-for-the-consumers)
 * [FAQ](#faq)
@@ -57,7 +58,7 @@
 
 Filtering, sorting, and pagination for HTTP endpoints that list a collection. You declare what a request may ask, and
 the library validates the query string, gives you typed values and SQL fragments with bound parameters, and renders a
-JSON:API response with an RFC 8288 `Link` header.
+response with the `data`, `meta`, and `links` members of JSON:API and an RFC 8288 `Link` header.
 
 It works with any PSR-7 request and never connects to a database. You run the query and hand over the rows.
 
@@ -70,7 +71,8 @@ composer require tiny-blocks/http-query
 ## How to use
 
 A `Schema` declares what a client may ask, a `Criteria` is a request validated against it, and a page renders the
-response. The request here is the one of `nyholm/psr7`, and any other PSR-7 implementation works.
+response. The request here is the one of `nyholm/psr7`. Any PSR-7 request works as long as its `getQueryParams()` holds
+the query, and one built by hand may need `withQueryParams()`.
 
 ```php
 <?php
@@ -131,11 +133,11 @@ echo $criteria->page(items: $rows, total: 3)->toResponse(baseUri: '/v1/orders')-
         "has_previous": true
     },
     "links": {
-        "self": "/v1/orders?filter=status==paid;total=ge=100&page[number]=2&page[size]=1",
-        "first": "/v1/orders?filter=status==paid;total=ge=100&page[number]=1&page[size]=1",
-        "prev": "/v1/orders?filter=status==paid;total=ge=100&page[number]=1&page[size]=1",
-        "next": "/v1/orders?filter=status==paid;total=ge=100&page[number]=3&page[size]=1",
-        "last": "/v1/orders?filter=status==paid;total=ge=100&page[number]=3&page[size]=1"
+        "self": "/v1/orders?filter=status==paid%3Btotal=ge=100&page%5Bnumber%5D=2&page%5Bsize%5D=1",
+        "first": "/v1/orders?filter=status==paid%3Btotal=ge=100&page%5Bnumber%5D=1&page%5Bsize%5D=1",
+        "prev": "/v1/orders?filter=status==paid%3Btotal=ge=100&page%5Bnumber%5D=1&page%5Bsize%5D=1",
+        "next": "/v1/orders?filter=status==paid%3Btotal=ge=100&page%5Bnumber%5D=3&page%5Bsize%5D=1",
+        "last": "/v1/orders?filter=status==paid%3Btotal=ge=100&page%5Bnumber%5D=3&page%5Bsize%5D=1"
     }
 }
 ```
@@ -159,8 +161,8 @@ Validates the request against the schema. There is one `Criteria` per kind of pa
 | `page[number]`, in offset pages | The page, from `1` on.                | `1`.              |
 | `page[cursor]`, in cursor pages | The `next` cursor of the page before. | The first page.   |
 
-The names are fixed. Any other form is refused instead of ignored. The exceptions are in
-`TinyBlocks\HttpQuery\Exceptions`:
+The names are fixed. A parameter of the table with a wrong value is refused, and any other one is ignored. The
+exceptions are in `TinyBlocks\HttpQuery\Exceptions`:
 
 * Raises `PageParameterIsInvalid` when `page` is a plain value or a list, such as `page=3`.
 * Raises `PageSizeOutOfRange` when the size is not an integer, is below 1, or is above the maximum.
@@ -180,39 +182,32 @@ Criteria::fromQueryWithDefaultSchema(request: new ServerRequest('GET', '/v1/orde
 
 #### defaultPerPage and maxPerPage
 
-Set the page size of a request without one, `20` by default, and the largest one a client may ask, `100` by default.
+Set the page size of a request without one, `20` by default or the maximum when it is smaller, and the largest one a
+client may ask, `100` by default.
 
 ```php
 $schema = Schema::create()->maxPerPage(maxPerPage: 500)->defaultPerPage(defaultPerPage: 200);
 Criteria::fromQuery(schema: $schema, request: new ServerRequest('GET', '/v1/orders'))->limit()->toInteger(); # 200
 ```
 
-Each call raises `PageSizeOutOfRange` when the default is above the maximum, so raise the maximum first.
+Each call raises `PageSizeOutOfRange` when the default is above the maximum, so declare the maximum first.
 
 #### Answering an invalid request
 
 Every exception of the library implements `HttpQueryException`. Its code is `400` when the request is at fault, and
 `0` when the code of the endpoint is, such as a field without a column. A handler that uses the code of an exception as
-the response status needs nothing else.
+the response status already answers with the right one. The message, such as `Sort field <name> is not allowed.`, tells
+the client what to fix. This rule of
+[tiny-blocks/http-error-handler](https://github.com/tiny-blocks/http-error-handler) sends it in the response:
 
 ```php
-<?php
-
-declare(strict_types=1);
-
-use Nyholm\Psr7\ServerRequest;
-use TinyBlocks\HttpQuery\Exceptions\HttpQueryException;
-use TinyBlocks\HttpQuery\Offset\Criteria;
-
-try {
-    Criteria::fromQueryWithDefaultSchema(request: new ServerRequest('GET', '/v1/orders?sort=name'));
-} catch (HttpQueryException $exception) {
-    $exception->getCode();    # 400
-    $exception->getMessage(); # Sort field <name> is not allowed.
-}
+$rule = ExceptionMappingTable::create()->whenSubclassOf(baseException: HttpQueryException::class);
+$table = $rule->resolvesWith(resolver: static fn(HttpQueryException $error): MappedError => $error->getCode() === 0
+    ? throw $error : new MappedError(code: 'INVALID_QUERY', status: $error->getCode(), message: $error->getMessage()));
 ```
 
-A message never has a filter value or a cursor, since they may be personal data.
+It declines the code `0`, so a mistake of the endpoint is still answered as a `500`. A message never has a filter value
+or a cursor, since they may be personal data.
 
 ### Filtering
 
@@ -225,7 +220,7 @@ Raises `FilterExpressionIsInvalid` when the expression cannot be read.
 
 Allows a field and its operators. `allowedValues` lists the accepted values, and `valueKind` tells their
 [kind](#value-kinds). Declare one of them for every field that is not free text, so a wrong value is refused before it
-reaches the database.
+reaches the database. Declare each field once, because another call for the same field is ignored.
 
 ```php
 <?php
@@ -272,6 +267,9 @@ count($criteria->comparisons()); # 2
 Only `=in=` and `=out=` take a list. `=sw=` takes the value literally, so `%` and `_` are not wildcards. Whether a
 comparison ignores case and accents depends on the collation of your column.
 
+A client may also write `<`, `<=`, `>`, and `>=`, and the words ` and ` and ` or ` in place of `;` and `,`. The links
+always carry the tokens of the table.
+
 There is no operator for a text in the middle of the column, because the database cannot use an index for it. Write a
 [custom operator](#custom-operators) when you accept that cost.
 
@@ -282,13 +280,16 @@ There is no operator for a text in the middle of the column, because the databas
 | Kind       | Accepts                                                                        |
 |------------|--------------------------------------------------------------------------------|
 | `STRING`   | A non-empty string.                                                            |
+| `BOOLEAN`  | `true` or `false`. In a cursor, a boolean, `0`, or `1`.                        |
+| `DECIMAL`  | Digits with an optional minus and decimal part, such as `-9.99`.               |
 | `INTEGER`  | Digits that fit in a PHP `int`, with an optional minus, such as `-7`.          |
 | `UUID`     | A UUID with hyphens, in either letter case.                                    |
 | `DATETIME` | An ISO 8601 date or date-time, such as `2026-01-15` or `2026-01-15T10:30:00Z`. |
 
 A `DATETIME` must exist in the calendar, so `2026-02-30` is refused. In UTC, its year goes from 0001 to 9999. The time
-may have up to nine decimal places and an offset such as `-03:00`, and is in UTC without one. A space in place of the
-`T` is accepted, and a client then needs quotes: `created_at=ge="2026-01-15 10:30:00"`.
+may have up to nine decimal places and an offset such as `-03:00`. The value goes to the database as it came, and
+[not every column reads the offset](#filtercolumns). A space in place of the `T` is accepted, and a client then needs
+quotes: `created_at=ge="2026-01-15 10:30:00"`.
 
 `matches` checks a value that does not come from a request:
 
@@ -356,6 +357,27 @@ To walk the tree yourself, a `Filter` is a `Comparison` or a `Group`. A group ha
 connective in `operator()`, a `LogicalOperator` whose `sqlKeyword()` is `AND` or `OR`. `isEmpty()` tells that there is
 no filter.
 
+#### toExpression
+
+Returns a `Comparison` or a `Group` as the text of a filter, for the code that calls an endpoint. A value with the
+syntax of a filter goes between quotes, so it is always one value.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\HttpQuery\Comparison;
+use TinyBlocks\HttpQuery\Operator;
+
+$names = Comparison::of(field: 'name', values: ['Silva', 'John Smith', "O'Brien"], operator: Operator::IN);
+
+$names->toExpression(); # name=in=(Silva,"John Smith","O'Brien")
+```
+
+`Group::of(filters:, operator:)` joins several, and one without comparisons gives an empty text. **The field is written
+as given, so never take it from outside.** Encode the text as any other value of a query string.
+
 ### Sorting
 
 `sort` is a list of fields separated by commas. A leading minus means descending, as in `-created_at,id`.
@@ -422,7 +444,7 @@ request without a sort has none in its links either way.
 $schema = $schema->tieBreaker(field: 'id')->echoTieBreaker();
 $page = Criteria::fromQuery(schema: $schema, request: $request)->page(items: [], total: 0);
 $page->toResponse(baseUri: '/v1/orders')->getHeaderLine('Link');
-# </v1/orders?sort=-created_at,-id&page[number]=1&page[size]=20>; rel="self"
+# </v1/orders?sort=-created_at%2C-id&page%5Bnumber%5D=1&page%5Bsize%5D=20>; rel="self"
 ```
 
 #### maxSortFields
@@ -565,14 +587,21 @@ Raises `SortIsRequired` when there is no sort, no default sort, and no tie-break
 
 Builds the `Cursor\Page`. As in [slice](#slice), it needs one row more than the page size.
 
-The next cursor is read from each row as an array keyed by field. For rows of any other shape, pass `keysOf`, a closure
-that returns the values of a row in the order of the sort.
+The next cursor is read from each row as an array keyed by field. A row without a field of the sort gives a cursor that
+repeats or loses rows. For rows of any other shape, pass `keysOf`, a closure that returns the values of a row in the
+order of the sort.
 
 ```php
 $orders = [(object)['id' => 4822, 'createdAt' => '2026-01-29'], (object)['id' => 4821, 'createdAt' => '2026-01-28']];
 $other = $keyset->page(items: $orders, keysOf: static fn(object $order): array => [$order->createdAt, $order->id]);
 $other->next()?->cursor()->toArray(); # ['2026-01-29', 4822]
 ```
+
+An `Instant` goes into the cursor as ISO 8601 in UTC. **When a text column holds the date-time in another form, return
+its text and not an `Instant`,** or rows are lost.
+
+Rendering the page raises `CursorIsNotEncodable` when one of these values cannot be written as JSON, such as a binary
+identifier.
 
 A `Cursor\Page` has `items()`, `hasNext()`, `metadata()`, `navigation()`, and `next()`, the `Cursor\Pagination` of the
 next page or `null`.
@@ -663,6 +692,7 @@ use Nyholm\Psr7\ServerRequest;
 use TinyBlocks\HttpQuery\Clause\Every;
 use TinyBlocks\HttpQuery\Clause\FilterColumns;
 use TinyBlocks\HttpQuery\Clause\Filters;
+use TinyBlocks\HttpQuery\Clause\Fragment;
 use TinyBlocks\HttpQuery\Clause\SeekClause;
 use TinyBlocks\HttpQuery\Clause\SortClause;
 use TinyBlocks\HttpQuery\Comparison;
@@ -692,7 +722,7 @@ $order = SortClause::from(orders: $keyset->orders(), columns: $columns);
 
 $sql = sprintf(
     'SELECT ord.id, ord.paid_at FROM orders AS ord %s ORDER BY %s LIMIT %d',
-    $where->isEmpty() ? '' : sprintf('WHERE %s', $where->sql()),
+    $where->toWhere(),
     $order->sql(),
     $keyset->limit()->plusOne()->toInteger()
 );
@@ -714,13 +744,25 @@ Maps each field to its column, for the filter, the cursor, and the sort. Only th
 | `plain(field:, column:)`             | A column compared with the value as it came.                              |
 | `boolean(field:, column:)`           | A column of flags. A filter binds `true` as `1` and anything else as `0`. |
 | `wrapped(field:, column:, binding:)` | A column whose value goes through a function of the database.             |
-| `with(field:, column:)`              | A `FilterColumn`, created by its own `plain`, `boolean`, or `wrapped`.    |
+| `dateTime(field:, column:)`          | A date-time column that does not read the offset of a value.              |
+| `with(field:, column:)`              | A `FilterColumn`, created by its own method named like those above.       |
 | `has(field:)`, `for(field:)`         | Whether the field is mapped, and its `FilterColumn`.                      |
 
 ```php
 $binary = $columns->wrapped(field: 'id', column: 'ord.id', binding: 'UUID_TO_BIN(%s)');
 Filters::from($binary, [Comparison::of(field: 'id', values: ['...'], operator: Operator::EQUAL)])->sql();
 # ord.id = UUID_TO_BIN(:filter_0)
+```
+
+**A date-time stored as text and a `timestamp` of PostgreSQL ignore the offset of a value, so a filter returns the wrong
+rows unless the field maps with `dateTime`.** It binds the value in UTC, as `2026-01-15 10:30:00`, so the column must be
+in UTC too. Use `plain` for `timestamptz`, and for `DATETIME` and `TIMESTAMP` of MySQL.
+
+**On SQLite, give an expression through `wrapped`, with a cast to its type,** or it is compared as text and returns the
+wrong rows:
+
+```php
+$columns->wrapped(field: 'total', column: 'COALESCE(ord.total, 0)', binding: 'CAST(%s AS INTEGER)');
 ```
 
 Every class that receives the columns raises `FilterColumnNotMapped` for a field without one.
@@ -754,6 +796,9 @@ SeekClause::from(keyset: $keyset, columns: $columns)->sql();
 When no column of the sort is nullable, both select the same rows, and on SQLite `withNullsHighest` makes better use of
 the index in a descending sort.
 
+**On MySQL, a sort by an `ENUM` or a `SET` column loses rows unless the field maps to its text,** as in
+`plain(field: 'status', column: 'CAST(ord.status AS CHAR)')`.
+
 #### SortClause
 
 Renders the contents of `ORDER BY`. It has no parameters.
@@ -765,16 +810,21 @@ $order->sql(); # ord.paid_at DESC, ord.id ASC
 #### Every
 
 Joins several fragments with AND and leaves out the empty ones. Use it to add conditions of your own, such as the tenant
-of the user. A placeholder that repeats is renamed, so each condition keeps its value.
+of the user, each one a `Fragment`. A placeholder that repeats is renamed, so each condition keeps its value.
 
 ```php
-$tenant = [Comparison::of(field: 'tenant', values: ['acme'], operator: Operator::EQUAL)];
-$scope = Filters::from(columns: $columns->plain(field: 'tenant', column: 'ord.tenant'), comparisons: $tenant);
-Every::of($scope, $filters)->sql(); # ord.tenant = :filter_0 AND ord.status = :filter_0_1
+$scope = Fragment::of(sql: 'ord.tenant = :tenant', parameters: ['tenant' => 'acme']);
+Every::of($scope, $filters)->sql(); # ord.tenant = :tenant AND ord.status = :filter_0
 ```
 
-For a condition that `Filters` cannot render, implement `SqlClause`. Put a top-level `OR` of yours in parentheses, and
-do not write the name of a placeholder inside a text of the SQL, since it would be renamed too.
+`toWhere` returns the same SQL after `WHERE`, or an empty text when there is no condition:
+
+```php
+Every::of($scope)->toWhere(); # WHERE ord.tenant = :tenant
+```
+
+For a condition with behavior of its own, implement `SqlClause`. Put a top-level `OR` of yours in parentheses, and do
+not write the name of a placeholder inside a text of the SQL, since it would be renamed too.
 
 #### Custom operators
 
@@ -819,7 +869,7 @@ $comparisons = [Comparison::of(field: 'name', values: ['silva'], operator: Opera
 
 $filters = Filters::from($columns, $comparisons, new Contains());
 
-$filters->sql();        # cli.name LIKE :filter_0
+$filters->sql();        # (cli.name LIKE :filter_0)
 $filters->parameters(); # ['filter_0' => '%silva%']
 ```
 
@@ -832,6 +882,9 @@ wildcard. A renderer cannot add a new operator to the filter language.
 
 Renders a page as a PSR-7 response: status 200, the rows in `data`, the pagination in `meta`, and the links both in the
 body and in the `Link` header. Every link keeps the filter and the sort of the request.
+
+**A row that is an object is written with every property, the private ones included, and its `jsonSerialize` is not
+called.** Build the rows as arrays when an object holds a value that must not leave the server.
 
 ```php
 <?php
@@ -846,9 +899,9 @@ $criteria = Criteria::fromQueryWithDefaultSchema(request: $request);
 $page = $criteria->slice(items: [['id' => 4821], ['id' => 4820]]);
 
 $page->toResponse(baseUri: '/v1/orders')->getHeaderLine('Link');
-# </v1/orders?page[number]=1&page[size]=1>; rel="self",
-# </v1/orders?page[number]=1&page[size]=1>; rel="first",
-# </v1/orders?page[number]=2&page[size]=1>; rel="next"
+# </v1/orders?page%5Bnumber%5D=1&page%5Bsize%5D=1>; rel="self",
+# </v1/orders?page%5Bnumber%5D=1&page%5Bsize%5D=1>; rel="first",
+# </v1/orders?page%5Bnumber%5D=2&page%5Bsize%5D=1>; rel="next"
 ```
 
 A link to a page that does not exist is left out, such as `prev` on the first page.
@@ -889,7 +942,7 @@ $request = new ServerRequest('GET', '/v1/orders?from=2026-10-01T00:00:00Z');
 $page = Criteria::fromQuery(schema: $schema, request: $request)->page(items: [], total: 0);
 
 $page->toResponse(baseUri: '/v1/orders')->getHeaderLine('Link');
-# </v1/orders?from=2026-10-01T00%3A00%3A00Z&page[number]=1&page[size]=20>; rel="self"
+# </v1/orders?from=2026-10-01T00%3A00%3A00Z&page%5Bnumber%5D=1&page%5Bsize%5D=20>; rel="self"
 ```
 
 Raises `PreservedParameterIsInvalid` when a name is empty, has brackets, or is `filter`, `sort`, or `page`.
@@ -923,7 +976,7 @@ $links = Links::from(
     preserved: PreservedParameters::from(parameters: ['from' => '2026-10-01'])
 );
 
-$links->toArray()['next']; # /v1/orders?sort=-id&from=2026-10-01&page[number]=2&page[size]=20
+$links->toArray()['next']; # /v1/orders?sort=-id&from=2026-10-01&page%5Bnumber%5D=2&page%5Bsize%5D=20
 $links->toHeader();        # The Link header, from tiny-blocks/http.
 ```
 
@@ -946,10 +999,10 @@ that is negative or is `PHP_INT_MAX`. `PreservedParameters::from` raises `Preser
 A change feed lists rows by the moment they last changed, then by identifier, and a consumer polls it for news. Unlike a
 list, it has no end, so every poll returns a cursor.
 
-#### cursorAfter
+#### pageAfter
 
-Returns the cursor of the next poll. It goes back by an overlap, because a transaction that takes long can commit a row
-older than the last one read.
+Returns the `Cursor\FeedPage` of a poll, with the rows, the cursor of the next poll, and whether to poll again at once.
+The cursor goes back by an overlap, because a transaction that takes long can commit a row older than the last one read.
 
 ```php
 <?php
@@ -970,16 +1023,32 @@ $feed = ChangeFeed::from(overlap: Duration::fromMinutes(minutes: 2), lowestId: 0
 $readAt = Instant::fromString(value: '2026-01-15T10:32:00+00:00');
 $rows = [['id' => 42, 'changed_at' => '2026-01-15 10:31:30.000000']];
 
-$cursor = $feed->cursorAfter(
+$page = $feed->pageAfter(
     items: $rows,
     limit: Limit::of(size: 100),
     keysOf: static fn(array $row): array => [$row['changed_at'], $row['id']],
     readAt: $readAt
 );
 
-$cursor->toArray();  # ['2026-01-15 10:30:00.000000', 0]
-$cursor->toString(); # Return it with the rows. The consumer sends it back in the next poll.
+$page->cursor()->toArray(); # ['2026-01-15 10:30:00.000000', 0]
+
+echo $page->toResponse()->getBody();
 ```
+
+```json
+{
+    "data": [{"id": 42, "changed_at": "2026-01-15 10:31:30.000000"}],
+    "meta": {
+        "cursor": "WyIyMDI2LTAxLTE1IDEwOjMwOjAwLjAwMDAwMCIsMF0",
+        "has_next": false
+    }
+}
+```
+
+The consumer sends the cursor back in the next poll. `has_next` is true when the page is full. `toResponse` writes the
+rows as [the other pages do](#toresponse), and there are no links. A `FeedPage` also has `items()`, `hasNext()`,
+`metadata()`, and [map](#map), and `FeedPage::from` creates one from a cursor you already have. `cursorAfter` takes the
+same arguments as `pageAfter` and returns only the cursor.
 
 | The query returned                                  | The next poll starts         |
 |-----------------------------------------------------|------------------------------|
@@ -989,8 +1058,9 @@ $cursor->toString(); # Return it with the rows. The consumer sends it back in th
 | No rows                                             | At the start of the overlap. |
 
 `lowestId` is a value ordered before every identifier, such as `00000000-0000-0000-0000-000000000000` for UUIDs.
-**Store `changed_at` in UTC.** The start of the overlap is written in UTC, as in the example, so with another timezone
-rows are missed or repeated.
+**Store `changed_at` in UTC, and read the feed in a database session that is in UTC,** because PostgreSQL reads
+`timestamptz`, and MySQL reads `TIMESTAMP`, in the timezone of the session. The start of the overlap is written in UTC,
+as in the example, so with another timezone rows are missed or repeated.
 
 **The overlap must be longer than your longest write transaction,** plus the time a consumer takes to read the full
 pages and any difference between the clocks of the rows and of `readAt`. A row outside it is missed.
@@ -1006,7 +1076,7 @@ Raises `PageSizeOutOfRange` when the limit is below 1. Raises `InvalidInstant`, 
 ```php
 $schema = Schema::create()->cursorKey(field: 'changed_at', valueKind: ValueKind::DATETIME);
 $sort = Sort::fromExpression(expression: 'changed_at,id');
-$schema->cursorFor(sort: $sort, cursor: $cursor)->keyedBy(fields: $sort->fields());
+$schema->cursorFor(sort: $sort, cursor: $page->cursor())->keyedBy(fields: $sort->fields());
 # ['changed_at' => '2026-01-15 10:30:00.000000', 'id' => 0]
 ```
 
@@ -1017,8 +1087,8 @@ Raises `CursorIsInvalid` as `fromQuery` does. The first poll has no cursor, and 
 Write these two rules in the documentation of your feed:
 
 * **Rows repeat.** The consumer discards a row whose identifier and moment of change it already has.
-* **A full page means poll again at once.** Only a page that is not full has the overlap, so a consumer that stops after
-  a full one can miss rows.
+* **Poll again at once while `has_next` is true.** Only a page that is not full has the overlap, so a consumer that stops
+  after a full one can miss rows.
 
 ## FAQ
 

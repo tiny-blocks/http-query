@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace TinyBlocks\HttpQuery;
 
+use TinyBlocks\HttpQuery\Internal\Rsql\RenderedComparison;
+
 /**
  * Leaf of the filter tree pairing a field with an operator and the values compared against it.
  */
@@ -91,5 +93,20 @@ final readonly class Comparison implements Filter
     public function hasOperator(Operator $operator): bool
     {
         return $this->operator === $operator;
+    }
+
+    /**
+     * Returns the Comparison as the text of a filter.
+     *
+     * <p>A value that is empty or has a space or a reserved character is written between quotes, so it is always read
+     * back as one value. <strong>The field is written as given</strong>, so it never comes from outside. An endpoint
+     * refuses the text of a comparison without values, or with several values and an operator other than IN and
+     * NOT_IN. The text still has to be encoded in the query string.</p>
+     *
+     * @return string The filter expression, such as <code>name=in=(John,"John Smith")</code>.
+     */
+    public function toExpression(): string
+    {
+        return RenderedComparison::from(comparison: $this)->toString();
     }
 }
