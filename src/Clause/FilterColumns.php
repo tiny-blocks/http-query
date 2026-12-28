@@ -61,7 +61,7 @@ final readonly class FilterColumns
      */
     public function with(string $field, FilterColumn $column): FilterColumns
     {
-        return new FilterColumns(columns: [...$this->columns, $field => $column]);
+        return new FilterColumns(columns: array_replace($this->columns, [$field => $column]));
     }
 
     /**
@@ -91,6 +91,9 @@ final readonly class FilterColumns
     /**
      * Returns a mapping extended with the field mapped to a column wrapping its placeholder.
      *
+     * <p>The binding is a <code>sprintf</code> template, so any other percent sign in it is written twice, as in
+     * <code>STR_TO_DATE(%s, '%%Y-%%m-%%d')</code>.</p>
+     *
      * @param string $field The mapped field.
      * @param string $column The column the field maps to.
      * @param string $binding The binding template wrapping the placeholder.
@@ -99,5 +102,23 @@ final readonly class FilterColumns
     public function wrapped(string $field, string $column, string $binding): FilterColumns
     {
         return $this->with(field: $field, column: FilterColumn::wrapped(column: $column, binding: $binding));
+    }
+
+    /**
+     * Returns a mapping extended with the field mapped to a column of date-times in UTC, without an offset.
+     *
+     * <p>It is for a <code>timestamp</code> of PostgreSQL and for a text column that holds the date and the time in
+     * UTC with a space between them, since both ignore the offset of a value. A filter binds
+     * <code>2026-01-15T10:30:00-03:00</code> as <code>2026-01-15 13:30:00</code>, with a fraction only when the value
+     * has one, and a date alone as its start. The value of a cursor and a value that is not a date-time are bound
+     * as they came.</p>
+     *
+     * @param string $field The mapped field.
+     * @param string $column The column the field maps to.
+     * @return FilterColumns The extended mapping.
+     */
+    public function dateTime(string $field, string $column): FilterColumns
+    {
+        return $this->with(field: $field, column: FilterColumn::dateTime(column: $column));
     }
 }

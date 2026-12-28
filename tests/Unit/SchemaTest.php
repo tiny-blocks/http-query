@@ -6,14 +6,11 @@ namespace Test\TinyBlocks\HttpQuery\Unit;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use ReflectionClass;
-use ReflectionMethod;
 use TinyBlocks\HttpQuery\Exceptions\PageSizeOutOfRange;
 use TinyBlocks\HttpQuery\Exceptions\PreservedParameterIsInvalid;
 use TinyBlocks\HttpQuery\Exceptions\SortExpressionIsInvalid;
 use TinyBlocks\HttpQuery\Exceptions\SortFieldLimitIsNegative;
 use TinyBlocks\HttpQuery\Exceptions\SortFieldNotAllowed;
-use TinyBlocks\HttpQuery\Internal\Conjunction;
 use TinyBlocks\HttpQuery\Operator;
 use TinyBlocks\HttpQuery\Schema;
 use TinyBlocks\HttpQuery\Sort;
@@ -106,6 +103,18 @@ final class SchemaTest extends TestCase
 
         /** @Then the larger size is accepted */
         self::assertSame(250, $actual);
+    }
+
+    #[DataProvider('pageSizeDeclarations')]
+    public function testPageSizeForWhenNoSizeRequestedThenAppliesTheDefault(Schema $schema, int $expected): void
+    {
+        /** @Given a schema with its page sizes declared in some order */
+
+        /** @When asking for the size of a request without one */
+        $size = $schema->pageSizeFor(requested: null);
+
+        /** @Then the declared default applies, or 20 bounded by the maximum when there is none */
+        self::assertSame($expected, $size);
     }
 
     public function testSortForWhenSortCarriesTheDefaultMaximumThenAcceptsIt(): void
@@ -417,6 +426,19 @@ final class SchemaTest extends TestCase
         self::assertSame('id', $sort->toExpression());
     }
 
+    public function testMaxPerPageWhenBelowTheDeclaredDefaultThenThrowsPageSizeOutOfRange(): void
+    {
+        /** @Given a schema that declares a default page size of 50 */
+        $schema = Schema::create()->defaultPerPage(defaultPerPage: 50);
+
+        /** @Then an exception naming that default is raised */
+        $this->expectException(PageSizeOutOfRange::class);
+        $this->expectExceptionMessage('Page size <50> must be less than or equal to 49.');
+
+        /** @When lowering the maximum below it */
+        $schema->maxPerPage(maxPerPage: 49);
+    }
+
     public function testSortForWhenFieldNeitherSortableNorTieBreakerThenThrowsSortFieldNotAllowed(): void
     {
         /** @Given a schema allowing the client to sort by name, completed by the identifier */
@@ -428,18 +450,6 @@ final class SchemaTest extends TestCase
 
         /** @When resolving the effective sort of a client sort by an undeclared field */
         $schema->sortFor(sort: Sort::fromExpression(expression: 'id,status'));
-    }
-
-    public function testConstructorWhenInvokedThroughReflectionThenInstantiatesTheStaticOnlyConjunction(): void
-    {
-        /** @Given an uninitialized instance of the static-only conjunction flattener */
-        $flattener = new ReflectionClass(Conjunction::class)->newInstanceWithoutConstructor();
-
-        /** @When invoking its otherwise-uncallable private constructor */
-        new ReflectionMethod(Conjunction::class, '__construct')->invoke($flattener);
-
-        /** @Then the static-only conjunction flattener is instantiated */
-        self::assertInstanceOf(Conjunction::class, $flattener);
     }
 
     public function testPreservedForWhenUndeclaredParameterPresentThenKeepsOnlyTheDeclaredInRequestOrder(): void
@@ -494,7 +504,8 @@ final class SchemaTest extends TestCase
             'Empty'              => ['field' => ''],
             'Two fields'         => ['field' => 'id,name'],
             'Leading minus'      => ['field' => '-id'],
-            'Reserved character' => ['field' => 'created at']
+            'Reserved character' => ['field' => 'created at'],
+            'Line break'         => ['field' => "id\n"]
         ];
     }
 
@@ -522,6 +533,29 @@ final class SchemaTest extends TestCase
             'Echoed tie-breaker' => ['schema' => $schema->echoTieBreaker()],
             'Maximum page size'  => ['schema' => $schema->maxPerPage(maxPerPage: 50)],
             'Default page size'  => ['schema' => $schema->defaultPerPage(defaultPerPage: 10)]
+        ];
+    }
+
+    public static function pageSizeDeclarations(): array
+    {
+        $schema = Schema::create();
+
+        return [
+            'Smallest maximum alone'         => ['schema' => $schema->maxPerPage(maxPerPage: 1), 'expected' => 1],
+            'Smaller maximum alone'          => ['schema' => $schema->maxPerPage(maxPerPage: 10), 'expected' => 10],
+            'Larger maximum alone'           => ['schema' => $schema->maxPerPage(maxPerPage: 21), 'expected' => 20],
+            'Maximum lowered and raised'     => [
+                'schema'   => $schema->maxPerPage(maxPerPage: 10)->maxPerPage(maxPerPage: 50),
+                'expected' => 20
+            ],
+            'Default after a small maximum'  => [
+                'schema'   => $schema->maxPerPage(maxPerPage: 10)->defaultPerPage(defaultPerPage: 5),
+                'expected' => 5
+            ],
+            'Default before a small maximum' => [
+                'schema'   => $schema->defaultPerPage(defaultPerPage: 5)->maxPerPage(maxPerPage: 10),
+                'expected' => 5
+            ]
         ];
     }
 

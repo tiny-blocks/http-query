@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyBlocks\HttpQuery\Cursor;
 
 use Closure;
+use TinyBlocks\Collection\Collection;
 use TinyBlocks\HttpQuery\Exceptions\PageSizeOutOfRange;
 use TinyBlocks\HttpQuery\Internal\Cursor\OverlapStart;
 use TinyBlocks\HttpQuery\Internal\Cursor\PageEnd;
@@ -47,6 +48,38 @@ final readonly class ChangeFeed
     }
 
     /**
+     * Returns the page of the rows read, with the cursor of the next poll and whether to poll again at once.
+     *
+     * <p>The cursor is the one of {@see ChangeFeed::cursorAfter()}.</p>
+     *
+     * @template TElement
+     * @param iterable<TElement> $items The rows read, ordered by the moment of the change and the identifier.
+     * Rows beyond the page size are not read.
+     * @param Limit $limit The page size.
+     * @param Closure(TElement): array{string, int|string} $keysOf Extracts the moment of the change and the
+     * identifier from a row, as in <code>cursorAfter</code>.
+     * @param Instant $readAt The moment of the read, taken before the rows are read.
+     * @return FeedPage<TElement> The page carrying the rows and the cursor.
+     * @throws InvalidInstant If the page is not full and the overlap start is outside the range of an Instant, or if
+     * the page is partial and the moment of its last row is not in a supported form.
+     * @throws PageSizeOutOfRange If the page size is less than 1.
+     */
+    public function pageAfter(iterable $items, Limit $limit, Closure $keysOf, Instant $readAt): FeedPage
+    {
+        $size = PageSize::from(value: $limit->toInteger());
+        $upToTheLimit = Collection::createLazyFrom(elements: $items)->slice(offset: 0, length: $size->value());
+
+        /** @var list<TElement> $rows */
+        $rows = iterator_to_array($upToTheLimit, false);
+
+        return FeedPage::from(
+            items: $rows,
+            limit: $limit,
+            cursor: $this->cursorAfter(items: $rows, limit: $limit, keysOf: $keysOf, readAt: $readAt)
+        );
+    }
+
+    /**
      * Returns the cursor the next poll starts after, which is never absent.
      *
      * <ul>
@@ -57,7 +90,10 @@ final readonly class ChangeFeed
      * </ul>
      *
      * <p>The keys are the moment of the change and the identifier, in this order. Those of a row are kept as
-     * the extractor returns them, and the overlap start is written as <code>Y-m-d H:i:s.u</code> in UTC.</p>
+     * the extractor returns them, and the overlap start is written as <code>Y-m-d H:i:s.u</code> in UTC. So the
+     * database must store the moment in UTC and the session that reads the feed must be in UTC, because
+     * PostgreSQL <code>timestamptz</code> and MySQL <code>TIMESTAMP</code> are read in the timezone of the
+     * session.</p>
      *
      * @template TElement
      * @param iterable<TElement> $items The rows read, ordered by the moment of the change and the identifier.

@@ -14,6 +14,7 @@ use TinyBlocks\HttpQuery\Exceptions\FilterShapeNotSupported;
 use TinyBlocks\HttpQuery\Exceptions\FilterValueNotAllowed;
 use TinyBlocks\HttpQuery\Exceptions\PageParameterIsInvalid;
 use TinyBlocks\HttpQuery\Exceptions\PageSizeOutOfRange;
+use TinyBlocks\HttpQuery\Exceptions\PreservedParameterIsInvalid;
 use TinyBlocks\HttpQuery\Exceptions\SortExpressionIsInvalid;
 use TinyBlocks\HttpQuery\Exceptions\SortFieldNotAllowed;
 use TinyBlocks\HttpQuery\Exceptions\SortIsRequired;
@@ -64,6 +65,7 @@ final readonly class Criteria
      * @throws FilterOperatorNotAllowed If a comparison uses an operator not allowed for its field.
      * @throws FilterValueNotAllowed If a compared value falls outside the permitted set or kind.
      * @throws SortFieldNotAllowed If the sort orders by a field that was never declared sortable.
+     * @throws PreservedParameterIsInvalid If a preserved parameter is neither a string nor nested strings.
      * @throws CursorIsInvalid If the cursor is not one value per sort order, breaks a kind, or is of another sort.
      */
     public static function fromQuery(Schema $schema, ServerRequestInterface $request): Criteria
@@ -97,6 +99,7 @@ final readonly class Criteria
      * @throws FilterShapeNotSupported If the filter is not a comparison or an AND group of comparisons.
      * @throws FilterFieldNotAllowed If a comparison targets a field that was never allowed.
      * @throws SortFieldNotAllowed If the sort orders by a field that was never declared sortable.
+     * @throws CursorIsInvalid If a cursor is present, since the default schema has no sort to read it with.
      */
     public static function fromQueryWithDefaultSchema(ServerRequestInterface $request): Criteria
     {

@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace TinyBlocks\HttpQuery;
 
 use TinyBlocks\HttpQuery\Exceptions\PreservedParameterIsInvalid;
-use TinyBlocks\HttpQuery\Internal\PreservedPairs;
+use TinyBlocks\HttpQuery\Internal\ParameterName;
 
 /**
  * Query parameters outside filter, sort, and page that every navigation URI preserves.
  *
  * <p>Each parameter is a string or a nested array of strings, the shapes a query string parses
- * into. A nested array renders under bracketed keys, and every name, key, and value is
+ * into. A nested array renders under bracketed keys, and every name, key, bracket, and value is
  * percent-encoded, so a reserved character in a value never splits or ends the query string.</p>
  */
 final readonly class PreservedParameters
@@ -31,7 +31,18 @@ final readonly class PreservedParameters
      */
     public static function from(array $parameters): PreservedParameters
     {
-        return new PreservedParameters(query: PreservedPairs::from(parameters: $parameters)->toQueryString());
+        foreach ($parameters as $name => $value) {
+            $parameterName = ParameterName::from(value: (string)$name);
+            $leaves = [$value];
+
+            array_walk_recursive($leaves, static function (mixed $leaf) use ($parameterName): void {
+                if (!is_string($leaf)) {
+                    throw PreservedParameterIsInvalid::fromValue(name: $parameterName->value);
+                }
+            });
+        }
+
+        return new PreservedParameters(query: http_build_query($parameters, '', '&', PHP_QUERY_RFC3986));
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyBlocks\HttpQuery\Clause;
 
 use Closure;
+use TinyBlocks\HttpQuery\Internal\UtcDateTime;
 
 /**
  * Column a filterable field maps to, with the binding and the normalization it applies to a value.
@@ -51,6 +52,9 @@ final readonly class FilterColumn
     /**
      * Creates a column whose placeholder is wrapped by the given binding.
      *
+     * <p>The binding is a <code>sprintf</code> template, so any other percent sign in it is written twice, as in
+     * <code>STR_TO_DATE(%s, '%%Y-%%m-%%d')</code>.</p>
+     *
      * @param string $column The column the field maps to.
      * @param string $binding The template wrapping the placeholder (for example UUID_TO_BIN(%s)).
      * @return FilterColumn The column binding the value through the wrapping template.
@@ -61,6 +65,27 @@ final readonly class FilterColumn
             column: $column,
             binding: $binding,
             normalizer: static fn(string $value): string => $value
+        );
+    }
+
+    /**
+     * Creates a column that binds the value as a date-time in UTC, without an offset.
+     *
+     * <p>It is for a <code>timestamp</code> of PostgreSQL and for a text column that holds the date and the time in
+     * UTC with a space between them, since both ignore the offset of a value. A filter binds
+     * <code>2026-01-15T10:30:00-03:00</code> as <code>2026-01-15 13:30:00</code>, with a fraction only when the value
+     * has one, and a date alone as its start. The value of a cursor and a value that is not a date-time are bound
+     * as they came.</p>
+     *
+     * @param string $column The column the field maps to.
+     * @return FilterColumn The column binding the value in UTC.
+     */
+    public static function dateTime(string $column): FilterColumn
+    {
+        return new FilterColumn(
+            column: $column,
+            binding: '%s',
+            normalizer: static fn(string $value): string => UtcDateTime::from(value: $value)->toString()
         );
     }
 

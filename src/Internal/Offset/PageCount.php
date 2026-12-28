@@ -29,6 +29,13 @@ final readonly class PageCount
         return $this->value === 0;
     }
 
+    public function pageBefore(PageNumber $page): ?PageNumber
+    {
+        $previous = min(($page->value() - 1), $this->value);
+
+        return $previous < 1 ? null : PageNumber::from(value: $previous);
+    }
+
     public function hasPageAfter(PageNumber $page): bool
     {
         return $page->value() < $this->value;

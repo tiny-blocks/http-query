@@ -6,11 +6,11 @@ namespace Test\TinyBlocks\HttpQuery\Unit\Clause;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Test\TinyBlocks\HttpQuery\Models\ConstantSqlClause;
 use Test\TinyBlocks\HttpQuery\Models\Query;
 use TinyBlocks\HttpQuery\Clause\Every;
 use TinyBlocks\HttpQuery\Clause\FilterColumns;
 use TinyBlocks\HttpQuery\Clause\Filters;
+use TinyBlocks\HttpQuery\Clause\Fragment;
 use TinyBlocks\HttpQuery\Clause\SeekClause;
 use TinyBlocks\HttpQuery\Comparison;
 use TinyBlocks\HttpQuery\Cursor\Criteria;
@@ -20,6 +20,18 @@ use TinyBlocks\HttpQuery\Schema;
 
 final class EveryTest extends TestCase
 {
+    public function testToWhereWhenEveryClauseIsEmptyThenIsEmpty(): void
+    {
+        /** @Given a conjunction without a condition */
+        $every = Every::of(Fragment::of(sql: '', parameters: []));
+
+        /** @When it is rendered as a WHERE */
+        $where = $every->toWhere();
+
+        /** @Then there is no WHERE at all */
+        self::assertSame('', $where);
+    }
+
     #[DataProvider('scopedFilters')]
     public function testOfWhenTwoFiltersCombinedThenEachKeepsItsOwnValue(
         Filters $first,
@@ -37,16 +49,31 @@ final class EveryTest extends TestCase
         self::assertSame($parameters, $every->parameters());
     }
 
+    public function testToWhereWhenAClauseHasSqlThenStartsWithTheKeyword(): void
+    {
+        /** @Given a conjunction of two conditions, one with a percent sign */
+        $every = Every::of(
+            Fragment::of(sql: 'ord.tenant = :tenant', parameters: ['tenant' => 'acme']),
+            Fragment::of(sql: "ord.code LIKE 'A%'", parameters: [])
+        );
+
+        /** @When it is rendered as a WHERE */
+        $where = $every->toWhere();
+
+        /** @Then the keyword comes before the conjunction */
+        self::assertSame("WHERE ord.tenant = :tenant AND ord.code LIKE 'A%'", $where);
+    }
+
     public function testOfWhenClauseIsNestedThenItsPlaceholdersStayUnique(): void
     {
         /** @Given a conjunction of two clauses binding the same name */
         $nested = Every::of(
-            ConstantSqlClause::from(sql: 'a = :id', parameters: ['id' => 1]),
-            ConstantSqlClause::from(sql: 'b = :id', parameters: ['id' => 2])
+            Fragment::of(sql: 'a = :id', parameters: ['id' => 1]),
+            Fragment::of(sql: 'b = :id', parameters: ['id' => 2])
         );
 
         /** @When it is combined with a third clause binding that name */
-        $every = Every::of($nested, ConstantSqlClause::from(sql: 'c = :id', parameters: ['id' => 3]));
+        $every = Every::of($nested, Fragment::of(sql: 'c = :id', parameters: ['id' => 3]));
 
         /** @Then the third name is the next free one */
         self::assertSame('a = :id AND b = :id_1 AND c = :id_2', $every->sql());
@@ -56,9 +83,9 @@ final class EveryTest extends TestCase
     public function testOfWhenClausesGivenThenJoinsTheNonEmptyOnesWithAnd(): void
     {
         /** @Given two non-empty clauses around an empty one */
-        $first = ConstantSqlClause::from(sql: 'pay.status = :pa', parameters: ['pa' => 'PAID']);
-        $empty = ConstantSqlClause::from(sql: '', parameters: []);
-        $second = ConstantSqlClause::from(sql: 'poc.code = :pb', parameters: ['pb' => 'checkout']);
+        $first = Fragment::of(sql: 'pay.status = :pa', parameters: ['pa' => 'PAID']);
+        $empty = Fragment::of(sql: '', parameters: []);
+        $second = Fragment::of(sql: 'poc.code = :pb', parameters: ['pb' => 'checkout']);
 
         /** @When they are combined */
         $every = Every::of($first, $empty, $second);
@@ -72,13 +99,13 @@ final class EveryTest extends TestCase
     public function testOfWhenThreeClausesRepeatANameThenEachTakesAFreeOne(): void
     {
         /** @Given a clause binding a name the next two repeat */
-        $clause = ConstantSqlClause::from(sql: 'a = :id', parameters: ['id' => 1]);
+        $clause = Fragment::of(sql: 'a = :id', parameters: ['id' => 1]);
 
         /** @When the three are combined */
         $every = Every::of(
             $clause,
-            ConstantSqlClause::from(sql: 'b = :id', parameters: ['id' => 2]),
-            ConstantSqlClause::from(sql: 'c = :id', parameters: ['id' => 3])
+            Fragment::of(sql: 'b = :id', parameters: ['id' => 2]),
+            Fragment::of(sql: 'c = :id', parameters: ['id' => 3])
         );
 
         /** @Then every later clause takes the next free name */
@@ -90,9 +117,9 @@ final class EveryTest extends TestCase
     {
         /** @Given two clauses with positional parameters around a named one */
         $clauses = [
-            ConstantSqlClause::from(sql: 'a = ?', parameters: [1]),
-            ConstantSqlClause::from(sql: 'b = :b', parameters: ['b' => 2]),
-            ConstantSqlClause::from(sql: 'c = ?', parameters: [3])
+            Fragment::of(sql: 'a = ?', parameters: [1]),
+            Fragment::of(sql: 'b = :b', parameters: ['b' => 2]),
+            Fragment::of(sql: 'c = ?', parameters: [3])
         ];
 
         /** @When they are combined */
@@ -106,7 +133,7 @@ final class EveryTest extends TestCase
     public function testOfWhenAllClausesAreEmptyThenYieldsAnEmptyConjunction(): void
     {
         /** @Given only empty clauses */
-        $empty = ConstantSqlClause::from(sql: '', parameters: []);
+        $empty = Fragment::of(sql: '', parameters: []);
 
         /** @When they are combined */
         $every = Every::of($empty, $empty);
@@ -119,8 +146,8 @@ final class EveryTest extends TestCase
 
     #[DataProvider('collidingClauses')]
     public function testOfWhenALaterClauseRepeatsANameThenRenamesOnlyThatName(
-        ConstantSqlClause $first,
-        ConstantSqlClause $second,
+        Fragment $first,
+        Fragment $second,
         string $sql,
         array $parameters
     ): void {
@@ -151,7 +178,7 @@ final class EveryTest extends TestCase
         );
 
         /** @When it is combined with a clause that already binds the name */
-        $every = Every::of(ConstantSqlClause::from(sql: 'n = :seek_0', parameters: ['seek_0' => 1]), $seek);
+        $every = Every::of(Fragment::of(sql: 'n = :seek_0', parameters: ['seek_0' => 1]), $seek);
 
         /** @Then the seek keeps its value under a free name */
         self::assertSame('n = :seek_0 AND id > :seek_0_1', $every->sql());
@@ -201,38 +228,38 @@ final class EveryTest extends TestCase
     {
         return [
             'Colon in the key'          => [
-                'first'      => ConstantSqlClause::from(sql: 'a = :id', parameters: ['id' => 1]),
-                'second'     => ConstantSqlClause::from(sql: 'b = :id', parameters: [':id' => 2]),
+                'first'      => Fragment::of(sql: 'a = :id', parameters: ['id' => 1]),
+                'second'     => Fragment::of(sql: 'b = :id', parameters: [':id' => 2]),
                 'sql'        => 'a = :id AND b = :id_1',
                 'parameters' => ['id' => 1, 'id_1' => 2]
             ],
             'Name repeated in the SQL'  => [
-                'first'      => ConstantSqlClause::from(sql: 'a = :id', parameters: ['id' => 1]),
-                'second'     => ConstantSqlClause::from(sql: '(b = :id OR c = :id)', parameters: ['id' => 2]),
+                'first'      => Fragment::of(sql: 'a = :id', parameters: ['id' => 1]),
+                'second'     => Fragment::of(sql: '(b = :id OR c = :id)', parameters: ['id' => 2]),
                 'sql'        => 'a = :id AND (b = :id_1 OR c = :id_1)',
                 'parameters' => ['id' => 1, 'id_1' => 2]
             ],
             'Free name bound earlier'   => [
-                'first'      => ConstantSqlClause::from(sql: 'a IN (:id, :id_1)', parameters: ['id' => 1, 'id_1' => 2]),
-                'second'     => ConstantSqlClause::from(sql: 'b = :id', parameters: ['id' => 3]),
+                'first'      => Fragment::of(sql: 'a IN (:id, :id_1)', parameters: ['id' => 1, 'id_1' => 2]),
+                'second'     => Fragment::of(sql: 'b = :id', parameters: ['id' => 3]),
                 'sql'        => 'a IN (:id, :id_1) AND b = :id_2',
                 'parameters' => ['id' => 1, 'id_1' => 2, 'id_2' => 3]
             ],
             'Free name bound by itself' => [
-                'first'      => ConstantSqlClause::from(sql: 'a = :id', parameters: ['id' => 1]),
-                'second'     => ConstantSqlClause::from(sql: 'b IN (:id_1, :id)', parameters: ['id_1' => 2, 'id' => 3]),
+                'first'      => Fragment::of(sql: 'a = :id', parameters: ['id' => 1]),
+                'second'     => Fragment::of(sql: 'b IN (:id_1, :id)', parameters: ['id_1' => 2, 'id' => 3]),
                 'sql'        => 'a = :id AND b IN (:id_1, :id_2)',
                 'parameters' => ['id' => 1, 'id_1' => 2, 'id_2' => 3]
             ],
             'Cast with the same name'   => [
-                'first'      => ConstantSqlClause::from(sql: 'a = :date', parameters: ['date' => '2026-01-01']),
-                'second'     => ConstantSqlClause::from(sql: 'b::date = :date', parameters: ['date' => '2026-01-02']),
+                'first'      => Fragment::of(sql: 'a = :date', parameters: ['date' => '2026-01-01']),
+                'second'     => Fragment::of(sql: 'b::date = :date', parameters: ['date' => '2026-01-02']),
                 'sql'        => 'a = :date AND b::date = :date_1',
                 'parameters' => ['date' => '2026-01-01', 'date_1' => '2026-01-02']
             ],
             'Name that is a prefix'     => [
-                'first'      => ConstantSqlClause::from(sql: 'a = :id', parameters: ['id' => 1]),
-                'second'     => ConstantSqlClause::from(
+                'first'      => Fragment::of(sql: 'a = :id', parameters: ['id' => 1]),
+                'second'     => Fragment::of(
                     sql: 'b = :id AND c = :id_type',
                     parameters: ['id' => 2, 'id_type' => 'x']
                 ),

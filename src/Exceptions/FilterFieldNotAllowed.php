@@ -17,7 +17,7 @@ final class FilterFieldNotAllowed extends InvalidArgumentException implements Ht
 {
     private const string REASON_TEMPLATE = 'Filter field <%s> is not allowed.';
 
-    private function __construct(string $field)
+    private function __construct(private readonly string $field)
     {
         $template = FilterFieldNotAllowed::REASON_TEMPLATE;
 
@@ -33,5 +33,17 @@ final class FilterFieldNotAllowed extends InvalidArgumentException implements Ht
     public static function from(string $field): FilterFieldNotAllowed
     {
         return new FilterFieldNotAllowed(field: $field);
+    }
+
+    /**
+     * Returns the disallowed field.
+     *
+     * <p>It is the name the client sent, so it can be any text, control characters included.</p>
+     *
+     * @return string The disallowed field.
+     */
+    public function field(): string
+    {
+        return $this->field;
     }
 }

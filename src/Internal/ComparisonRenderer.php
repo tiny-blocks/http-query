@@ -31,13 +31,16 @@ final readonly class ComparisonRenderer
     {
         $column = $this->columns->for(field: $comparison->field());
         $renderer = $this->renderers->findBy(
-            predicates: static fn(OperatorRenderer $renderer): bool => $renderer->supports(
-                operator: $comparison->operator()
-            )
+            predicates: static fn(OperatorRenderer $renderer): bool => $renderer->supports($comparison->operator())
         );
 
-        return is_null($renderer)
-            ? FilterClause::from(column: $column, offset: $offset, comparison: $comparison)
-            : $renderer->render(column: $column, offset: $offset, comparison: $comparison);
+        if (is_null($renderer)) {
+            return FilterClause::from(column: $column, offset: $offset, comparison: $comparison);
+        }
+
+        $rendered = $renderer->render($column, $offset, $comparison);
+        $template = $rendered->isEmpty() ? '%s' : '(%s)';
+
+        return Fragment::of(sql: sprintf($template, $rendered->sql()), parameters: $rendered->parameters());
     }
 }

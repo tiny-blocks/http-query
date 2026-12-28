@@ -18,7 +18,7 @@ final class FilterOperatorNotAllowed extends InvalidArgumentException implements
 {
     private const string REASON_TEMPLATE = 'Operator <%s> is not allowed for filter field <%s>.';
 
-    private function __construct(string $field, Operator $operator)
+    private function __construct(private readonly string $field, Operator $operator)
     {
         $template = FilterOperatorNotAllowed::REASON_TEMPLATE;
 
@@ -35,5 +35,15 @@ final class FilterOperatorNotAllowed extends InvalidArgumentException implements
     public static function from(string $field, Operator $operator): FilterOperatorNotAllowed
     {
         return new FilterOperatorNotAllowed(field: $field, operator: $operator);
+    }
+
+    /**
+     * Returns the field whose operator was rejected.
+     *
+     * @return string The field whose operator was rejected.
+     */
+    public function field(): string
+    {
+        return $this->field;
     }
 }

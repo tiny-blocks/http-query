@@ -20,7 +20,7 @@ final class FilterValueNotAllowed extends InvalidArgumentException implements Ht
     private const string KIND_MISMATCH = 'Value does not match the %s kind for filter field <%s>.';
     private const string NOT_PERMITTED = 'Value is not permitted for filter field <%s>.';
 
-    private function __construct(string $reason)
+    private function __construct(private readonly string $field, string $reason)
     {
         parent::__construct(message: $reason, code: Code::BAD_REQUEST->value);
     }
@@ -37,7 +37,7 @@ final class FilterValueNotAllowed extends InvalidArgumentException implements Ht
     {
         $template = FilterValueNotAllowed::KIND_MISMATCH;
 
-        return new FilterValueNotAllowed(reason: sprintf($template, $kind->value, $field));
+        return new FilterValueNotAllowed(field: $field, reason: sprintf($template, $kind->value, $field));
     }
 
     /**
@@ -51,6 +51,16 @@ final class FilterValueNotAllowed extends InvalidArgumentException implements Ht
     {
         $template = FilterValueNotAllowed::NOT_PERMITTED;
 
-        return new FilterValueNotAllowed(reason: sprintf($template, $field));
+        return new FilterValueNotAllowed(field: $field, reason: sprintf($template, $field));
+    }
+
+    /**
+     * Returns the field whose value was rejected.
+     *
+     * @return string The field whose value was rejected.
+     */
+    public function field(): string
+    {
+        return $this->field;
     }
 }

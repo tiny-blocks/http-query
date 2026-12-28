@@ -4,42 +4,32 @@ declare(strict_types=1);
 
 namespace TinyBlocks\HttpQuery\Internal;
 
-use TinyBlocks\Collection\Collection;
 use TinyBlocks\HttpQuery\Comparison;
 use TinyBlocks\HttpQuery\Exceptions\FilterFieldNotAllowed;
-use TinyBlocks\HttpQuery\ValueKind;
 
 final readonly class AllowedFilters
 {
-    /**
-     * @param Collection<AllowedField> $fields
-     */
-    private function __construct(private Collection $fields)
+    private function __construct(private array $rules)
     {
     }
 
     public static function createFromEmpty(): AllowedFilters
     {
-        /** @var Collection<AllowedField> $fields */
-        $fields = Collection::createFromEmpty();
-
-        return new AllowedFilters(fields: $fields);
+        return new AllowedFilters(rules: []);
     }
 
-    public function with(?ValueKind $kind, string $field, ?array $values, array $operators): AllowedFilters
+    public function with(string $field, AcceptedValues $values, array $operators): AllowedFilters
     {
-        $rule = AllowedField::from(kind: $kind, field: $field, values: $values, operators: $operators);
+        $rule = AllowedField::from(field: $field, values: $values, operators: $operators);
 
-        return new AllowedFilters(fields: $this->fields->add($rule));
+        return new AllowedFilters(rules: ($this->rules + [$field => $rule]));
     }
 
     public function permit(Comparison $comparison): Comparison
     {
-        $rule = $this->fields->findBy(
-            predicates: static fn(AllowedField $allowed): bool => $allowed->hasField(field: $comparison->field())
-        );
+        $rule = ($this->rules[$comparison->field()] ?? null);
 
-        if (is_null($rule)) {
+        if (!$rule instanceof AllowedField) {
             throw FilterFieldNotAllowed::from(field: $comparison->field());
         }
 

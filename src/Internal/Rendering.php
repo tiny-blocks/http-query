@@ -40,7 +40,7 @@ final class Rendering
         );
 
         return Response::ok([
-            'data'  => $items->toArray(),
+            'data'  => RenderedRows::from(items: $items)->toArray(),
             'meta'  => $metadata,
             'links' => $links->toArray()
         ], $links->toHeader());

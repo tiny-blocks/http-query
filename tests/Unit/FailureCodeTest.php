@@ -13,6 +13,7 @@ use TinyBlocks\HttpQuery\Cursor\Criteria as CursorCriteria;
 use TinyBlocks\HttpQuery\Cursor\Pagination as CursorPagination;
 use TinyBlocks\HttpQuery\Cursor\Token;
 use TinyBlocks\HttpQuery\Exceptions\CursorIsInvalid;
+use TinyBlocks\HttpQuery\Exceptions\CursorIsNotEncodable;
 use TinyBlocks\HttpQuery\Exceptions\FilterColumnNotMapped;
 use TinyBlocks\HttpQuery\Exceptions\FilterExpressionIsInvalid;
 use TinyBlocks\HttpQuery\Exceptions\FilterFieldNotAllowed;
@@ -61,6 +62,38 @@ final class FailureCodeTest extends TestCase
 
         /** @When the mistake is made */
         $mistake();
+    }
+
+    #[DataProvider('refusedFields')]
+    public function testCriteriaWhenAFieldIsRefusedThenTheExceptionCarriesIt(
+        string $field,
+        array $parameters,
+        string $exception
+    ): void {
+        /** @Given a schema that also declares the accepted values of a field */
+        $schema = $this->schema->filterable(
+            field: 'status',
+            operators: [Operator::EQUAL],
+            allowedValues: ['paid']
+        );
+
+        /** @And a request that breaks what is declared for a field */
+        $request = Query::from(parameters: $parameters);
+
+        try {
+            /** @When the criteria is parsed from the request */
+            OffsetCriteria::fromQuery(schema: $schema, request: $request);
+
+            self::fail('The request was expected to be refused.');
+        } catch (
+            FilterFieldNotAllowed | FilterOperatorNotAllowed | FilterValueNotAllowed | SortFieldNotAllowed $failure
+        ) {
+            /** @Then the exception is the one of that mistake */
+            self::assertSame($exception, $failure::class);
+
+            /** @And it tells the field without the message */
+            self::assertSame($field, $failure->field());
+        }
     }
 
     #[DataProvider('refusedCursors')]
@@ -131,6 +164,37 @@ final class FailureCodeTest extends TestCase
 
         /** @When the offset criteria is parsed from the request */
         OffsetCriteria::fromQuery(schema: $this->schema, request: $request);
+    }
+
+    public static function refusedFields(): array
+    {
+        return [
+            'Undeclared operator'          => [
+                'field'      => 'status',
+                'parameters' => ['filter' => 'status!=paid'],
+                'exception'  => FilterOperatorNotAllowed::class
+            ],
+            'Value of another kind'        => [
+                'field'      => 'total',
+                'parameters' => ['filter' => 'total==x'],
+                'exception'  => FilterValueNotAllowed::class
+            ],
+            'Undeclared sort field'        => [
+                'field'      => 'name',
+                'parameters' => ['sort' => '-name'],
+                'exception'  => SortFieldNotAllowed::class
+            ],
+            'Undeclared filter field'      => [
+                'field'      => "na\tme",
+                'parameters' => ['filter' => "na\tme==x"],
+                'exception'  => FilterFieldNotAllowed::class
+            ],
+            'Value that is not in the list' => [
+                'field'      => 'status',
+                'parameters' => ['filter' => 'status==open'],
+                'exception'  => FilterValueNotAllowed::class
+            ]
+        ];
     }
 
     public static function clientMistakes(): array
@@ -280,6 +344,10 @@ final class FailureCodeTest extends TestCase
                     schema: $schema,
                     request: Query::from(parameters: [])
                 )->page(items: [], total: -1)
+            ],
+            'Cursor is not encodable'    => [
+                'exception' => CursorIsNotEncodable::class,
+                'mistake'   => static fn() => Token::fromKeys(keys: [NAN])->toString()
             ],
             'Declared sort limit'        => [
                 'exception' => SortFieldLimitIsNegative::class,

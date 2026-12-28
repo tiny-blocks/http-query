@@ -19,18 +19,18 @@ final readonly class Window
     }
 
     /**
-     * @param Collection<TValue> $items
-     * @return Window<TValue>
+     * @template TElement
+     * @param iterable<TElement> $items
+     * @return Window<TElement>
      */
-    public static function from(Collection $items, int $limit): Window
+    public static function from(iterable $items, int $limit): Window
     {
-        $elements = [...$items];
-        $hasNext = count($elements) > $limit;
+        $elements = iterator_to_array($items, false);
 
-        /** @var Collection<TValue> $trimmed */
+        /** @var Collection<TElement> $trimmed */
         $trimmed = Collection::createFrom(elements: array_slice($elements, 0, $limit));
 
-        return new Window(items: $trimmed, hasNext: $hasNext);
+        return new Window(items: $trimmed, hasNext: count($elements) > $limit);
     }
 
     /**

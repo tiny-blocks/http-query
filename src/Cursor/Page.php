@@ -7,13 +7,18 @@ namespace TinyBlocks\HttpQuery\Cursor;
 use Closure;
 use Psr\Http\Message\ResponseInterface;
 use TinyBlocks\Collection\Collection;
+use TinyBlocks\Http\Exceptions\LinkUriIsInvalid;
+use TinyBlocks\Http\Exceptions\ResponseBodyIsNotEncodable;
 use TinyBlocks\Http\LinkRelation;
+use TinyBlocks\HttpQuery\Exceptions\CursorIsNotEncodable;
 use TinyBlocks\HttpQuery\Filter;
-use TinyBlocks\HttpQuery\Internal\Cursor\Seek;
+use TinyBlocks\HttpQuery\Internal\ExtraMetadata;
 use TinyBlocks\HttpQuery\Internal\Rendering;
+use TinyBlocks\HttpQuery\Internal\Window;
 use TinyBlocks\HttpQuery\Navigation;
 use TinyBlocks\HttpQuery\PreservedParameters;
 use TinyBlocks\HttpQuery\Sort;
+use TinyBlocks\Mapper\Exceptions\UnmappableSource;
 
 /**
  * Forward-only keyset (cursor) page carrying its items and the next cursor, without a total.
@@ -24,17 +29,15 @@ final readonly class Page
 {
     /**
      * @param Collection<TValue> $items
-     * @param array<string, mixed> $extraMetadata
      */
     private function __construct(
         private Sort $sort,
         private Collection $items,
         private Filter $filter,
-        private bool $hasNext,
         private ?PreservedParameters $preserved,
         private Token $nextCursor,
         private Pagination $pagination,
-        private array $extraMetadata
+        private ExtraMetadata $extraMetadata
     ) {
     }
 
@@ -63,19 +66,19 @@ final readonly class Page
         Pagination $pagination,
         ?PreservedParameters $preserved = null
     ): Page {
-        /** @var Collection<TElement> $collection */
-        $collection = Collection::createFrom(elements: $items);
-        $seek = Seek::from(items: $collection, limit: $pagination->limit(), keysOf: $keysOf);
+        $window = Window::from(items: $items, limit: $pagination->limit());
+
+        /** @var TElement $last */
+        $last = $window->items()->last();
 
         return new Page(
             sort: $sort,
-            items: $seek->items(),
+            items: $window->items(),
             filter: $filter,
-            hasNext: $seek->hasNext(),
             preserved: $preserved,
-            nextCursor: $seek->next(),
+            nextCursor: $window->hasNext() ? Token::fromKeys(keys: $keysOf($last)) : Token::none(),
             pagination: $pagination,
-            extraMetadata: []
+            extraMetadata: ExtraMetadata::none()
         );
     }
 
@@ -95,7 +98,6 @@ final readonly class Page
             sort: $this->sort,
             items: $items,
             filter: $this->filter,
-            hasNext: $this->hasNext,
             preserved: $this->preserved,
             nextCursor: $this->nextCursor,
             pagination: $this->pagination,
@@ -137,7 +139,6 @@ final readonly class Page
             sort: $this->sort,
             items: $this->items,
             filter: $this->filter,
-            hasNext: $this->hasNext,
             preserved: $this->preserved,
             nextCursor: $this->nextCursor->boundTo(sort: $sort),
             pagination: $this->pagination,
@@ -152,7 +153,7 @@ final readonly class Page
      */
     public function hasNext(): bool
     {
-        return $this->hasNext;
+        return !$this->nextCursor->isAbsent();
     }
 
     /**
@@ -166,12 +167,13 @@ final readonly class Page
      */
     public function metadata(): array
     {
-        $pagination = [
+        /** @var array<string, mixed> $metadata */
+        $metadata = $this->extraMetadata->after(pagination: [
             'per_page' => $this->pagination->limit(),
-            'has_next' => $this->hasNext
-        ];
+            'has_next' => $this->hasNext()
+        ]);
 
-        return [...$pagination, ...array_diff_key($this->extraMetadata, $pagination)];
+        return $metadata;
     }
 
     /**
@@ -185,10 +187,21 @@ final readonly class Page
     }
 
     /**
-     * Returns the cursor page as a JSON:API response carrying the body and the RFC 8288 Link header.
+     * Returns the cursor page as a response with the data, meta, and links members of JSON:API, plus the Link header.
      *
-     * @param string $baseUri The base URI the navigation URIs are built on.
+     * <p>A row that is an object is written with <strong>every property, the private ones included</strong>, and
+     * its <code>jsonSerialize</code> is not called. Build the rows as arrays when an object holds a value that must
+     * not leave the server.</p>
+     *
+     * <p>A query of the base URI is kept in every link, without the parameters the links already carry. Declare
+     * <code>Schema::preserving</code> to keep the parameters of the request.</p>
+     *
+     * @param string $baseUri The base URI the navigation URIs are built on. Its path is enough.
      * @return ResponseInterface The response with the data, meta, and links, plus the Link header.
+     * @throws CursorIsNotEncodable If an ordering key value of the next cursor cannot be written as JSON.
+     * @throws LinkUriIsInvalid If the base URI makes a link that is blank or has a line break or an angle bracket.
+     * @throws ResponseBodyIsNotEncodable If a row or the metadata holds a value that JSON cannot carry.
+     * @throws UnmappableSource If a row contains itself.
      */
     public function toResponse(string $baseUri): ResponseInterface
     {
@@ -220,11 +233,10 @@ final readonly class Page
             sort: $this->sort,
             items: $this->items,
             filter: $this->filter,
-            hasNext: $this->hasNext,
             preserved: $this->preserved,
             nextCursor: $this->nextCursor,
             pagination: $this->pagination,
-            extraMetadata: [...$this->extraMetadata, ...$metadata]
+            extraMetadata: $this->extraMetadata->with(entries: $metadata)
         );
     }
 }

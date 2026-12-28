@@ -51,6 +51,18 @@ final readonly class Every implements SqlClause
     }
 
     /**
+     * Returns the conjunction as a WHERE, ready for a statement that may have no condition.
+     *
+     * @return string The conjunction after the WHERE keyword, or an empty text when no clause has SQL.
+     */
+    public function toWhere(): string
+    {
+        $template = $this->isEmpty() ? '%s' : 'WHERE %s';
+
+        return sprintf($template, $this->sql);
+    }
+
+    /**
      * Returns the values bound to the conjunction placeholders.
      *
      * @return array<string, mixed> The values bound to the conjunction placeholders.

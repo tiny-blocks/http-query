@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace TinyBlocks\HttpQuery;
 
+use TinyBlocks\HttpQuery\Internal\Rsql\RenderedGroup;
+
 /**
  * Composite of the filter tree joining child filters under a single logical connective.
  */
@@ -47,7 +49,7 @@ final readonly class Group implements Filter
 
     public function isEmpty(): bool
     {
-        return $this->filters === [];
+        return array_all($this->filters(), static fn(Filter $filter): bool => $filter->isEmpty());
     }
 
     /**
@@ -58,5 +60,19 @@ final readonly class Group implements Filter
     public function operator(): LogicalOperator
     {
         return $this->operator;
+    }
+
+    /**
+     * Returns the Group as the text of a filter.
+     *
+     * <p>Each comparison is written as {@see Comparison::toExpression()} writes it, and an OR inside an AND goes
+     * between parentheses. A group without comparisons gives an empty text, which is no filter, so it selects every
+     * row. The text still has to be encoded in the query string.</p>
+     *
+     * @return string The filter expression, empty when the group is empty.
+     */
+    public function toExpression(): string
+    {
+        return RenderedGroup::from(group: $this)->toString();
     }
 }

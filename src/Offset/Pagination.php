@@ -43,6 +43,9 @@ final readonly class Pagination implements PaginationContract
     /**
      * Creates a Pagination from a limit and a zero-based offset.
      *
+     * <p>A link names the page that holds the offset, so it is exact only when the offset is a multiple of the
+     * limit.</p>
+     *
      * @param int $limit The maximum number of elements per page.
      * @param int $offset The zero-based offset.
      * @return Pagination The pagination carrying the offset and the limit.
@@ -81,7 +84,7 @@ final readonly class Pagination implements PaginationContract
 
     public function toQueryString(): string
     {
-        $template = 'page[number]=%d&page[size]=%d';
+        $template = 'page%%5Bnumber%%5D=%d&page%%5Bsize%%5D=%d';
 
         return sprintf($template, $this->page(), $this->limit->value());
     }

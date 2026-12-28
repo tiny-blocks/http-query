@@ -11,8 +11,9 @@ use TinyBlocks\Http\Code;
  * Raised when an RSQL filter expression cannot be parsed into the filter tree.
  *
  * The expression violates the FIQL/RSQL grammar, for example an unknown operator, an unclosed
- * group or quote, a missing selector, or trailing characters after a complete expression. The message
- * never carries the expression, since its compared values may hold personal data.
+ * group or quote, a missing selector, or trailing characters after a complete expression. It is also
+ * raised for a text that is not valid UTF-8 or that has a NUL character. The message never carries the
+ * expression, since its compared values may hold personal data.
  */
 final class FilterExpressionIsInvalid extends InvalidArgumentException implements HttpQueryException
 {

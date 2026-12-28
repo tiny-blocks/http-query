@@ -7,6 +7,9 @@ namespace TinyBlocks\HttpQuery;
 /**
  * Comparison operator of a FIQL/RSQL filter, backed by its canonical token.
  *
+ * <p>A filter may also write <code>=lt=</code>, <code>=le=</code>, <code>=gt=</code>, and <code>=ge=</code> as
+ * <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, and <code>&gt;=</code>.</p>
+ *
  * @see https://github.com/jirutka/rsql-parser
  */
 enum Operator: string

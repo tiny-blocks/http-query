@@ -7,7 +7,8 @@ namespace TinyBlocks\HttpQuery;
 /**
  * Logical connective of a FIQL/RSQL group, backed by its canonical token.
  *
- * <p>The AND token (<code>;</code>) binds tighter than the OR token (<code>,</code>).</p>
+ * <p>The AND token (<code>;</code>) binds tighter than the OR token (<code>,</code>). A filter may also
+ * write them as the words <code>and</code> and <code>or</code>, in lowercase, with a space on each side.</p>
  *
  * @see https://github.com/jirutka/rsql-parser
  */

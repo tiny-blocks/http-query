@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Test\TinyBlocks\HttpQuery\Unit\Cursor;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use TinyBlocks\Http\LinkRelation;
 use TinyBlocks\HttpQuery\Cursor\Page;
@@ -157,7 +158,7 @@ final class PageTest extends TestCase
         $response = $page->toResponse(baseUri: '/v1/orders');
 
         /** @Then the self link is cursor-style, carrying only the page size and never an offset page number */
-        $template = '/v1/orders?page[cursor]=%s&page[size]=2';
+        $template = '/v1/orders?page%%5Bcursor%%5D=%s&page%%5Bsize%%5D=2';
 
         self::assertSame([
             'data'  => [10, 20],
@@ -166,7 +167,7 @@ final class PageTest extends TestCase
                 'has_next' => true
             ],
             'links' => [
-                'self' => '/v1/orders?page[size]=2',
+                'self' => '/v1/orders?page%5Bsize%5D=2',
                 'next' => sprintf($template, Token::fromKeys(keys: [20])->toString())
             ]
         ], json_decode($response->getBody()->getContents(), true));
@@ -190,6 +191,27 @@ final class PageTest extends TestCase
         self::assertSame(['per_page' => 2, 'has_next' => false], $counted->metadata());
     }
 
+    #[DataProvider('namesOfDigits')]
+    public function testWithMetadataWhenAnEntryIsNamedByDigitsThenTheNameIsKept(string $name): void
+    {
+        /** @Given a name made only of digits */
+
+        /** @And a cursor page without supplied metadata */
+        $page = Page::from(
+            sort: $this->sort,
+            items: [10],
+            filter: $this->filter,
+            keysOf: static fn(int $element): array => [$element],
+            pagination: Pagination::from(cursor: Token::none(), perPage: 2)
+        );
+
+        /** @When an entry of that name is supplied */
+        $counted = $page->withMetadata(metadata: [$name => 10]);
+
+        /** @Then the entry keeps its name after the pagination contents */
+        self::assertSame(['per_page' => 2, 'has_next' => false, $name => 10], $counted->metadata());
+    }
+
     public function testToResponseWhenCursorPageGivenThenRendersBodyAndLinkHeader(): void
     {
         /** @Given an opaque token produced from ordering key values */
@@ -208,7 +230,7 @@ final class PageTest extends TestCase
         $response = $page->toResponse(baseUri: '/v1/orders');
 
         /** @Then the response body carries the trimmed data, the meta, and the forward-only links */
-        $linkTemplate = '/v1/orders?page[cursor]=%s&page[size]=2';
+        $linkTemplate = '/v1/orders?page%%5Bcursor%%5D=%s&page%%5Bsize%%5D=2';
 
         self::assertSame([
             'data'  => [10, 20],
@@ -223,7 +245,7 @@ final class PageTest extends TestCase
         ], json_decode($response->getBody()->getContents(), true));
 
         /** @And the Link header folds the self and next relations */
-        $relationTemplate = '</v1/orders?page[cursor]=%s&page[size]=2>; rel="%s"';
+        $relationTemplate = '</v1/orders?page%%5Bcursor%%5D=%s&page%%5Bsize%%5D=2>; rel="%s"';
 
         self::assertSame(implode(', ', [
             sprintf($relationTemplate, $token, 'self'),
@@ -273,7 +295,7 @@ final class PageTest extends TestCase
         $response = $page->toResponse(baseUri: '/v1/notifications');
 
         /** @Then the supplied counter renders inside meta, after the pagination contents */
-        $linkTemplate = '/v1/notifications?page[cursor]=%s&page[size]=2';
+        $linkTemplate = '/v1/notifications?page%%5Bcursor%%5D=%s&page%%5Bsize%%5D=2';
 
         self::assertSame([
             'data'  => [10, 20],
@@ -283,16 +305,16 @@ final class PageTest extends TestCase
                 'unread_count' => 7
             ],
             'links' => [
-                'self' => '/v1/notifications?page[size]=2',
+                'self' => '/v1/notifications?page%5Bsize%5D=2',
                 'next' => sprintf($linkTemplate, Token::fromKeys(keys: [20])->toString())
             ]
         ], json_decode($response->getBody()->getContents(), true));
 
         /** @And the RFC 8288 Link header still folds the self and next relations */
-        $relationTemplate = '</v1/notifications?page[cursor]=%s&page[size]=2>; rel="next"';
+        $relationTemplate = '</v1/notifications?page%%5Bcursor%%5D=%s&page%%5Bsize%%5D=2>; rel="next"';
 
         self::assertSame(implode(', ', [
-            '</v1/notifications?page[size]=2>; rel="self"',
+            '</v1/notifications?page%5Bsize%5D=2>; rel="self"',
             sprintf($relationTemplate, Token::fromKeys(keys: [20])->toString())
         ]), $response->getHeaderLine('Link'));
     }
@@ -345,7 +367,7 @@ final class PageTest extends TestCase
         $response = $page->toResponse(baseUri: '/v1/orders');
 
         /** @Then the body carries the projected data, the meta, and the forward-only links */
-        $template = '/v1/orders?page[cursor]=%s&page[size]=2';
+        $template = '/v1/orders?page%%5Bcursor%%5D=%s&page%%5Bsize%%5D=2';
 
         self::assertSame([
             'data'  => [10, 20],
@@ -385,5 +407,13 @@ final class PageTest extends TestCase
 
         /** @And the metadata carries every entry in grouped key order (counts and sizes, then the boolean flags) */
         self::assertSame(['per_page' => 2, 'has_next' => true], $page->metadata());
+    }
+
+    public static function namesOfDigits(): array
+    {
+        return [
+            'Year'     => ['name' => '2024'],
+            'One code' => ['name' => '7']
+        ];
     }
 }

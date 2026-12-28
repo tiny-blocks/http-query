@@ -15,6 +15,7 @@ use TinyBlocks\HttpQuery\Cursor\Criteria;
 use TinyBlocks\HttpQuery\Operator;
 use TinyBlocks\HttpQuery\Schema;
 use TinyBlocks\HttpQuery\Sort;
+use TinyBlocks\HttpQuery\ValueKind;
 
 final readonly class PaymentStore
 {
@@ -23,13 +24,14 @@ final readonly class PaymentStore
     private function __construct(private PDO $connection, private array $nullPlacements)
     {
         $connection->exec(<<<'SQL'
-            CREATE TABLE payments (id INTEGER, tenant TEXT, paid_at TEXT, attempts INTEGER);
+            CREATE TABLE payments (id INTEGER, tenant TEXT, paid_at TEXT, attempts INTEGER, rating REAL);
             INSERT INTO payments
             WITH RECURSIVE sequence(id) AS (SELECT 1 UNION ALL SELECT id + 1 FROM sequence WHERE id < 40)
             SELECT id,
                    IIF(id % 5 = 0, 'other', 'acme') AS tenant,
                    IIF(id % 4 = 0, NULL, PRINTF('2026-01-%02d', id % 7 + 1)) AS paid_at,
-                   IIF(id % 3 = 0, NULL, id % 2) AS attempts
+                   IIF(id % 3 = 0, NULL, id % 2) AS attempts,
+                   (id % 11) / 7.0 AS rating
             FROM sequence
             SQL);
     }
@@ -54,6 +56,7 @@ final readonly class PaymentStore
     {
         return FilterColumns::create()
             ->plain(field: 'id', column: 'id')
+            ->plain(field: 'rating', column: 'rating')
             ->plain(field: 'tenant', column: 'tenant')
             ->plain(field: 'paid.at', column: 'paid_at')
             ->plain(field: 'attempts-made', column: 'attempts');
@@ -63,9 +66,13 @@ final readonly class PaymentStore
     {
         $ids = [];
         $token = '';
-        $schema = Schema::create()->sortable(fields: ['id', 'paid.at', 'attempts-made']);
+        $schema = Schema::create()
+            ->sortable(fields: ['id', 'rating', 'paid.at', 'attempts-made'])
+            ->cursorKey(field: 'rating', valueKind: ValueKind::DECIMAL);
         $columns = $this->columns();
-        $template = 'SELECT id, paid_at AS "paid.at", attempts AS "attempts-made" FROM payments WHERE %s ORDER BY %s';
+        $template = <<<'SQL'
+            SELECT id, rating, paid_at AS "paid.at", attempts AS "attempts-made" FROM payments WHERE %s ORDER BY %s
+            SQL;
         $tenant = Comparison::of(field: 'tenant', values: ['acme'], operator: Operator::EQUAL);
 
         for ($visited = 0; $visited < PaymentStore::PAGE_CEILING; $visited++) {
@@ -110,5 +117,13 @@ final readonly class PaymentStore
         $statement->execute();
 
         return $statement->fetchAll(PDO::FETCH_COLUMN);
+    }
+
+    public function paymentsAsObjects(): array
+    {
+        $statement = $this->connection->prepare('SELECT id, paid_at FROM payments WHERE id IN (3, 4) ORDER BY id');
+        $statement->execute();
+
+        return $statement->fetchAll(PDO::FETCH_OBJ);
     }
 }

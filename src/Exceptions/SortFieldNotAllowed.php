@@ -17,7 +17,7 @@ final class SortFieldNotAllowed extends InvalidArgumentException implements Http
 {
     private const string REASON_TEMPLATE = 'Sort field <%s> is not allowed.';
 
-    private function __construct(string $field)
+    private function __construct(private readonly string $field)
     {
         $template = SortFieldNotAllowed::REASON_TEMPLATE;
 
@@ -33,5 +33,15 @@ final class SortFieldNotAllowed extends InvalidArgumentException implements Http
     public static function from(string $field): SortFieldNotAllowed
     {
         return new SortFieldNotAllowed(field: $field);
+    }
+
+    /**
+     * Returns the disallowed field.
+     *
+     * @return string The disallowed field, without the minus of a descending order.
+     */
+    public function field(): string
+    {
+        return $this->field;
     }
 }

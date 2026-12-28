@@ -15,6 +15,10 @@ use TinyBlocks\HttpQuery\Internal\Clause\SeekPredicate;
  *
  * <p>A database orders a null either as the lowest value or as the highest one, and the predicate must follow
  * the same order. Otherwise a page anchored on a null key repeats or loses rows.</p>
+ *
+ * <p>A floating point key is bound as the shortest text that reads back as the same number, and a boolean one as
+ * the text 1 or 0. MySQL compares a <code>FLOAT</code> column with less precision than it reads, so map such a
+ * column to <code>CAST(price AS DOUBLE)</code>, and select the same expression.</p>
  */
 final readonly class SeekClause implements SqlClause
 {
@@ -88,7 +92,7 @@ final readonly class SeekClause implements SqlClause
     /**
      * Returns the cursor key values bound to the predicate placeholders.
      *
-     * @return array<string, mixed> The cursor key values bound to the predicate placeholders.
+     * @return array<string, mixed> The cursor key values, with a floating point or a boolean one as text.
      */
     public function parameters(): array
     {

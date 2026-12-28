@@ -20,7 +20,13 @@ final readonly class SeekKey
 
     public static function from(mixed $value, FilterColumn $column, Direction $direction, NullOrder $nullOrder): SeekKey
     {
-        return new SeekKey(value: $value, column: $column, direction: $direction, nullOrder: $nullOrder);
+        $bound = match (true) {
+            is_bool($value)                       => (string)(int)$value,
+            is_float($value) && is_finite($value) => json_encode($value),
+            default                               => $value
+        };
+
+        return new SeekKey(value: $bound, column: $column, direction: $direction, nullOrder: $nullOrder);
     }
 
     public function tie(Placeholder $placeholder): Fragment

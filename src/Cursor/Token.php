@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyBlocks\HttpQuery\Cursor;
 
 use TinyBlocks\HttpQuery\Exceptions\CursorIsInvalid;
+use TinyBlocks\HttpQuery\Exceptions\CursorIsNotEncodable;
 use TinyBlocks\HttpQuery\Internal\Cursor\CursorPayload;
 use TinyBlocks\HttpQuery\Sort;
 
@@ -47,6 +48,10 @@ final readonly class Token
 
     /**
      * Creates a Token from the last-seen ordering key values, encoded on demand.
+     *
+     * <p>An <code>Instant</code> is written as an ISO 8601 text in UTC, with its microseconds when it has any, such as
+     * <code>2026-01-15T10:30:00.654321+00:00</code>. A column that holds the moment as another text does not compare
+     * with it, so give the text of the row there.</p>
      *
      * @param array<int|string, mixed> $keys The last-seen ordering key values.
      * @return Token A Token backed by the given key values.
@@ -130,6 +135,7 @@ final readonly class Token
      * Returns the opaque, URI-safe token.
      *
      * @return string The opaque token, empty when the token is absent.
+     * @throws CursorIsNotEncodable If a key value cannot be written as JSON.
      */
     public function toString(): string
     {

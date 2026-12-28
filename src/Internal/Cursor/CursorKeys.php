@@ -20,14 +20,9 @@ final readonly class CursorKeys
         return new CursorKeys(kinds: []);
     }
 
-    private function fits(mixed $key, ValueKind $kind): bool
-    {
-        return is_null($key) || ((is_string($key) || is_int($key)) && $kind->matches(value: (string) $key));
-    }
-
     public function with(ValueKind $kind, string $field): CursorKeys
     {
-        return new CursorKeys(kinds: [...$this->kinds, $field => $kind]);
+        return new CursorKeys(kinds: array_replace($this->kinds, [$field => $kind]));
     }
 
     public function permit(Sort $sort, Token $cursor): Token
@@ -39,7 +34,7 @@ final readonly class CursorKeys
         foreach ($fields as $field) {
             $kind = ($this->kinds[$field] ?? null);
 
-            if (!is_null($kind) && !$this->fits(key: $keys[$field], kind: $kind)) {
+            if (!is_null($kind) && !CursorValue::from(value: $keys[$field])->fits(kind: $kind)) {
                 throw CursorIsInvalid::kindMismatch(kind: $kind, field: $field, token: $cursor->toString());
             }
         }

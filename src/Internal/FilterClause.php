@@ -24,9 +24,16 @@ final readonly class FilterClause
         Operator::GREATER_THAN_OR_EQUAL->value => '%s >= %s'
     ];
 
+    private const array EMPTY_LISTS = [Operator::IN->value => '1 = 0', Operator::NOT_IN->value => '1 = 1'];
+
     public static function from(FilterColumn $column, int $offset, Comparison $comparison): Fragment
     {
         $operator = $comparison->operator();
+        $withoutValues = (self::EMPTY_LISTS[$operator->value] ?? null);
+
+        if ($comparison->values() === [] && !is_null($withoutValues)) {
+            return Fragment::of(sql: $withoutValues, parameters: []);
+        }
 
         $compared = $comparison->hasOperator(operator: Operator::STARTS_WITH)
             ? array_map(AnchoredPrefix::from(...), $comparison->values())

@@ -4,14 +4,22 @@ declare(strict_types=1);
 
 namespace Test\TinyBlocks\HttpQuery\Unit\Offset;
 
+use DateTimeImmutable;
+use Generator;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use stdClass;
+use Test\TinyBlocks\HttpQuery\Models\PaymentStore;
 use Test\TinyBlocks\HttpQuery\Models\Query;
+use TinyBlocks\Collection\Collection;
 use TinyBlocks\Collection\KeyPreservation;
 use TinyBlocks\Http\LinkRelation;
 use TinyBlocks\HttpQuery\Exceptions\TotalIsNegative;
 use TinyBlocks\HttpQuery\NavigationTarget;
 use TinyBlocks\HttpQuery\Offset\Criteria;
 use TinyBlocks\HttpQuery\Offset\Pagination;
+use TinyBlocks\HttpQuery\Operator;
+use TinyBlocks\Mapper\Exceptions\UnmappableSource;
 
 final class PageTest extends TestCase
 {
@@ -169,6 +177,92 @@ final class PageTest extends TestCase
         ], $counted->metadata());
     }
 
+    public function testPreviousWhenTheTotalIsZeroThenThereIsNoPreviousPage(): void
+    {
+        /** @Given a criteria on the fifth page */
+        $criteria = Criteria::fromQueryWithDefaultSchema(
+            request: Query::from(parameters: ['page' => ['number' => '5', 'size' => '20']])
+        );
+
+        /** @When building the page from a total of zero */
+        $page = $criteria->page(items: [], total: 0);
+
+        /** @Then there is no previous page */
+        self::assertNull($page->previous());
+
+        /** @And neither the page nor its metadata reports one */
+        self::assertFalse($page->hasPrevious());
+        self::assertFalse($page->metadata()['has_previous']);
+    }
+
+    public function testToResponseWhenARowContainsItselfThenUnmappableSource(): void
+    {
+        /** @Given a comment */
+        $comment = new stdClass();
+
+        /** @And the same comment as its own parent */
+        $comment->parent = $comment;
+
+        /** @And a page of that comment */
+        $page = Criteria::fromQueryWithDefaultSchema(request: Query::from(parameters: []))
+            ->page(items: [$comment], total: 1);
+
+        /** @Then an exception indicating that the row cannot be written should be thrown */
+        $this->expectException(UnmappableSource::class);
+
+        /** @When rendering the page */
+        $page->toResponse(baseUri: '/v1/comments');
+    }
+
+    public function testToResponseWhenItemsAreTextsThenTheyAreWrittenAsGiven(): void
+    {
+        /** @Given a criteria on the first page */
+        $criteria = Criteria::fromQueryWithDefaultSchema(request: Query::from(parameters: []));
+
+        /** @When rendering a page of texts */
+        $response = $criteria->page(items: ['paid', 'pending'], total: 2)->toResponse(baseUri: '/v1/orders');
+
+        /** @Then the data is the list of those texts */
+        self::assertStringStartsWith('{"data":["paid","pending"],', (string)$response->getBody());
+    }
+
+    public function testToResponseWhenRowsAreObjectsThenEveryColumnIsWritten(): void
+    {
+        /** @Given payments read from the database as objects, the last one with a column that is null */
+        /** @var array{stdClass, stdClass} $payments */
+        $payments = PaymentStore::sortingNullsLowest()->paymentsAsObjects();
+
+        /** @And the payer of the last one, decoded from a JSON column */
+        $payments[1]->payer = json_decode('{"name":"Ana","phone":null}');
+
+        /** @And a criteria on the first page */
+        $criteria = Criteria::fromQueryWithDefaultSchema(request: Query::from(parameters: []));
+
+        /** @When rendering the page of those payments */
+        $response = $criteria->page(items: $payments, total: 2)->toResponse(baseUri: '/v1/payments');
+
+        /** @Then every payment is written with its columns, the null one and the nested ones included */
+        self::assertStringStartsWith(
+            '{"data":[{"id":3,"paid_at":"2026-01-04"},{"id":4,"paid_at":null,"payer":{"name":"Ana","phone":null}}],',
+            (string)$response->getBody()
+        );
+    }
+
+    #[DataProvider('rowsWithKeys')]
+    public function testToResponseWhenRowsCarryKeysThenDataIsAListOfEveryRow(iterable $rows): void
+    {
+        /** @Given rows whose keys are texts or repeat */
+
+        /** @And a criteria on the first page */
+        $criteria = Criteria::fromQueryWithDefaultSchema(request: Query::from(parameters: []));
+
+        /** @When rendering the page of those rows */
+        $response = $criteria->page(items: $rows, total: 3)->toResponse(baseUri: '/v1/orders');
+
+        /** @Then the data is the list of every row in the given order */
+        self::assertStringStartsWith('{"data":[{"id":1},{"id":2},{"id":3}],', (string)$response->getBody());
+    }
+
     public function testTotalPagesWhenTotalIsNotAMultipleOfPerPageThenRoundsUp(): void
     {
         /** @Given a criteria on the first page with a page size of twenty */
@@ -228,6 +322,24 @@ final class PageTest extends TestCase
         ], $page->metadata());
     }
 
+    #[DataProvider('namesOfDigits')]
+    public function testWithMetadataWhenAnEntryIsNamedByDigitsThenTheNameIsKept(string $name): void
+    {
+        /** @Given a name made only of digits */
+
+        /** @And a page without supplied metadata */
+        $page = Criteria::fromQueryWithDefaultSchema(request: Query::from(parameters: []))->page(items: [], total: 0);
+
+        /** @When an entry of that name and another one are supplied in two calls */
+        $counted = $page->withMetadata(metadata: [$name => 10])->withMetadata(metadata: ['unread_count' => 7]);
+
+        /** @Then the first entry keeps its name */
+        self::assertSame(10, $counted->metadata()[$name]);
+
+        /** @And the other one is kept */
+        self::assertSame(7, $counted->metadata()['unread_count']);
+    }
+
     public function testNavigationWhenFirstPageGivenThenOmitsThePreviousRelation(): void
     {
         /** @Given a criteria on the first page of a multi-page result */
@@ -245,6 +357,23 @@ final class PageTest extends TestCase
 
         /** @Then it lists the first, next, and last relations while omitting the previous relation */
         self::assertSame(['first', 'next', 'last'], $relations);
+    }
+
+    public function testPreviousWhenThePageIsAfterTheLastThenPointsAtTheLastPage(): void
+    {
+        /** @Given a criteria far beyond the last page */
+        $criteria = Criteria::fromQueryWithDefaultSchema(
+            request: Query::from(parameters: ['page' => ['number' => '999', 'size' => '20']])
+        );
+
+        /** @When building the page from a total spanning two pages */
+        $page = $criteria->page(items: [], total: 40);
+
+        /** @Then the previous page is the last one */
+        self::assertSame(2, $page->previous()?->page());
+
+        /** @And the page keeps its own number */
+        self::assertSame(999, $page->currentPage());
     }
 
     public function testToResponseWhenMiddlePageGivenThenRendersBodyAndLinkHeader(): void
@@ -272,22 +401,39 @@ final class PageTest extends TestCase
                 'has_previous' => true
             ],
             'links' => [
-                'self'  => '/v1/orders?page[number]=3&page[size]=20',
-                'first' => '/v1/orders?page[number]=1&page[size]=20',
-                'prev'  => '/v1/orders?page[number]=2&page[size]=20',
-                'next'  => '/v1/orders?page[number]=4&page[size]=20',
-                'last'  => '/v1/orders?page[number]=24&page[size]=20'
+                'self'  => '/v1/orders?page%5Bnumber%5D=3&page%5Bsize%5D=20',
+                'first' => '/v1/orders?page%5Bnumber%5D=1&page%5Bsize%5D=20',
+                'prev'  => '/v1/orders?page%5Bnumber%5D=2&page%5Bsize%5D=20',
+                'next'  => '/v1/orders?page%5Bnumber%5D=4&page%5Bsize%5D=20',
+                'last'  => '/v1/orders?page%5Bnumber%5D=24&page%5Bsize%5D=20'
             ]
         ], json_decode($response->getBody()->getContents(), true));
 
         /** @And the Link header folds every relation in navigation order */
         self::assertSame(implode(', ', [
-            '</v1/orders?page[number]=3&page[size]=20>; rel="self"',
-            '</v1/orders?page[number]=1&page[size]=20>; rel="first"',
-            '</v1/orders?page[number]=2&page[size]=20>; rel="prev"',
-            '</v1/orders?page[number]=4&page[size]=20>; rel="next"',
-            '</v1/orders?page[number]=24&page[size]=20>; rel="last"'
+            '</v1/orders?page%5Bnumber%5D=3&page%5Bsize%5D=20>; rel="self"',
+            '</v1/orders?page%5Bnumber%5D=1&page%5Bsize%5D=20>; rel="first"',
+            '</v1/orders?page%5Bnumber%5D=2&page%5Bsize%5D=20>; rel="prev"',
+            '</v1/orders?page%5Bnumber%5D=4&page%5Bsize%5D=20>; rel="next"',
+            '</v1/orders?page%5Bnumber%5D=24&page%5Bsize%5D=20>; rel="last"'
         ]), $response->getHeaderLine('Link'));
+    }
+
+    #[DataProvider('rowsWithObjects')]
+    public function testToResponseWhenAnObjectIsInsideARowThenItIsWrittenByItsValue(array $row, string $expected): void
+    {
+        /** @Given a row that holds an object at some depth, and its written form */
+
+        /** @And a criteria on the first page */
+        $criteria = Criteria::fromQueryWithDefaultSchema(request: Query::from(parameters: []));
+
+        /** @When rendering the page of a plain row followed by that one */
+        $response = $criteria->page(items: [['id' => 1], $row], total: 2)->toResponse(baseUri: '/v1/orders');
+
+        /** @Then the object is written by its value */
+        $template = '{"data":[{"id":1},%s],';
+
+        self::assertStringStartsWith(sprintf($template, $expected), (string)$response->getBody());
     }
 
     public function testNavigationWhenMiddlePageGivenThenExposesEverySurroundingPage(): void
@@ -322,6 +468,20 @@ final class PageTest extends TestCase
         self::assertSame(24, $page->last()?->page());
     }
 
+    public function testToResponseWhenMetadataIsACollectionThenItsElementsAreWritten(): void
+    {
+        /** @Given a page with a collection in its metadata */
+        $page = Criteria::fromQueryWithDefaultSchema(request: Query::from(parameters: []))
+            ->page(items: [], total: 0)
+            ->withMetadata(metadata: ['statuses' => Collection::createFrom(elements: ['paid', 'pending'])]);
+
+        /** @When rendering the page */
+        $response = $page->toResponse(baseUri: '/v1/orders');
+
+        /** @Then the metadata has the elements of the collection */
+        self::assertStringContainsString('"statuses":["paid","pending"]', (string)$response->getBody());
+    }
+
     public function testWithMetadataWhenRenderedThenMetaCarriesItAndTheLinkHeaderHolds(): void
     {
         /** @Given a criteria on the first page with a page size of twenty */
@@ -348,17 +508,17 @@ final class PageTest extends TestCase
                 'unread_count' => 7
             ],
             'links' => [
-                'self'  => '/v1/notifications?page[number]=1&page[size]=20',
-                'first' => '/v1/notifications?page[number]=1&page[size]=20',
-                'last'  => '/v1/notifications?page[number]=1&page[size]=20'
+                'self'  => '/v1/notifications?page%5Bnumber%5D=1&page%5Bsize%5D=20',
+                'first' => '/v1/notifications?page%5Bnumber%5D=1&page%5Bsize%5D=20',
+                'last'  => '/v1/notifications?page%5Bnumber%5D=1&page%5Bsize%5D=20'
             ]
         ], json_decode($response->getBody()->getContents(), true));
 
         /** @And the RFC 8288 Link header still folds every present relation */
         self::assertSame(implode(', ', [
-            '</v1/notifications?page[number]=1&page[size]=20>; rel="self"',
-            '</v1/notifications?page[number]=1&page[size]=20>; rel="first"',
-            '</v1/notifications?page[number]=1&page[size]=20>; rel="last"'
+            '</v1/notifications?page%5Bnumber%5D=1&page%5Bsize%5D=20>; rel="self"',
+            '</v1/notifications?page%5Bnumber%5D=1&page%5Bsize%5D=20>; rel="first"',
+            '</v1/notifications?page%5Bnumber%5D=1&page%5Bsize%5D=20>; rel="last"'
         ]), $response->getHeaderLine('Link'));
     }
 
@@ -436,5 +596,61 @@ final class PageTest extends TestCase
 
         /** @And the last pagination points at the largest integer page */
         self::assertSame(PHP_INT_MAX, $page->last()?->page());
+    }
+
+    public static function rowsWithKeys(): array
+    {
+        return [
+            'Text keys'      => [
+                'rows' => ['a' => ['id' => 1], 'b' => ['id' => 2], 'c' => ['id' => 3]]
+            ],
+            'Two batches'    => [
+                'rows' => (static function (): Generator {
+                    yield from [['id' => 1], ['id' => 2]];
+                    yield from [['id' => 3]];
+                })()
+            ],
+            'Repeated texts' => [
+                'rows' => (static function (): Generator {
+                    yield 'order' => ['id' => 1];
+                    yield 'order' => ['id' => 2];
+                    yield 'order' => ['id' => 3];
+                })()
+            ]
+        ];
+    }
+
+    public static function namesOfDigits(): array
+    {
+        return [
+            'Year'     => ['name' => '2024'],
+            'One code' => ['name' => '7']
+        ];
+    }
+
+    public static function rowsWithObjects(): array
+    {
+        return [
+            'In the row'         => [
+                'row'      => ['id' => 2, 'operator' => Operator::EQUAL],
+                'expected' => '{"id":2,"operator":"=="}'
+            ],
+            'Instant in the row' => [
+                'row'      => ['id' => 2, 'created_at' => new DateTimeImmutable('2026-01-29T14:10:00+00:00')],
+                'expected' => '{"id":2,"created_at":"2026-01-29T14:10:00+00:00"}'
+            ],
+            'In a nested array'  => [
+                'row'      => ['id' => 2, 'filter' => ['names' => ['a'], 'operators' => [Operator::IN]]],
+                'expected' => '{"id":2,"filter":{"names":["a"],"operators":["=in="]}}'
+            ],
+            'Instant in a list'  => [
+                'row'      => ['id' => 2, 'dates' => [new DateTimeImmutable('2026-01-29T14:10:00+00:00')]],
+                'expected' => '{"id":2,"dates":["2026-01-29T14:10:00+00:00"]}'
+            ],
+            'After nested plain' => [
+                'row'      => ['tags' => ['a', 'b'], 'operator' => Operator::IN],
+                'expected' => '{"tags":["a","b"],"operator":"=in="}'
+            ]
+        ];
     }
 }
