@@ -409,7 +409,7 @@ be read or repeats a field.
 
 #### defaultSort
 
-Sets the sort of a request without one. Its fields do not have to be `sortable`.
+Sets the sort for a request without one. Its fields do not have to be `sortable`.
 
 ```php
 $newestFirst = Schema::create()->defaultSort(sort: Sort::fromExpression(expression: '-created_at,id'));

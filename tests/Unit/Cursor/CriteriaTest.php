@@ -50,7 +50,7 @@ final class CriteriaTest extends TestCase
         /** @Given a schema declaring a default sort over the identifier */
         $schema = Schema::create()->defaultSort(sort: Sort::fromExpression(expression: 'id'));
 
-        /** @And a criteria parsed from a request carrying a page size of two and no cursor */
+        /** @And criteria parsed from a request carrying a page size of two and no cursor */
         $criteria = Criteria::fromQuery(schema: $schema, request: Query::from(parameters: ['page' => ['size' => '2']]));
 
         /** @When building a cursor page through the keyset view over the array rows fetched */
@@ -71,7 +71,7 @@ final class CriteriaTest extends TestCase
         /** @And a schema declaring a default sort over the identifier */
         $schema = Schema::create()->defaultSort(sort: Sort::fromExpression(expression: 'id'));
 
-        /** @And a criteria parsed from a request carrying that cursor and a page size of two */
+        /** @And criteria parsed from a request carrying that cursor and a page size of two */
         $criteria = Criteria::fromQuery(
             schema: $schema,
             request: Query::from(parameters: ['page' => ['cursor' => $token, 'size' => '2']])
@@ -89,7 +89,7 @@ final class CriteriaTest extends TestCase
 
     public function testKeysetWhenEffectiveSortIsEmptyThenThrowsSortIsRequired(): void
     {
-        /** @Given a criteria parsed from a request carrying no sort and no schema default */
+        /** @Given criteria parsed from a request carrying no sort and no schema default */
         $criteria = Criteria::fromQueryWithDefaultSchema(request: Query::from(parameters: []));
 
         /** @Then an exception indicating a deterministic order is required is raised */
@@ -221,7 +221,7 @@ final class CriteriaTest extends TestCase
         ValueKind $kind,
         bool|int|float|string $key
     ): void {
-        /** @Given a schema declaring the kind of a cursor key */
+        /** @Given a schema declaring the kind of its cursor key */
         $schema = Schema::create()
             ->cursorKey(field: 'price', valueKind: $kind)
             ->defaultSort(sort: Sort::fromExpression(expression: 'price'));
@@ -308,7 +308,7 @@ final class CriteriaTest extends TestCase
         /** @And a schema declaring a default sort over the identifier */
         $schema = Schema::create()->defaultSort(sort: Sort::fromExpression(expression: 'id'));
 
-        /** @And a criteria parsed from a request carrying that cursor and a page size of ten */
+        /** @And criteria parsed from a request carrying that cursor and a page size of ten */
         $criteria = Criteria::fromQuery(
             schema: $schema,
             request: Query::from(parameters: ['page' => ['cursor' => $token, 'size' => '10']])
@@ -423,7 +423,7 @@ final class CriteriaTest extends TestCase
         ValueKind $kind,
         string $payload
     ): void {
-        /** @Given a schema declaring the kind of a cursor key */
+        /** @Given a schema declaring the kind of its cursor key */
         $schema = Schema::create()
             ->cursorKey(field: 'price', valueKind: $kind)
             ->defaultSort(sort: Sort::fromExpression(expression: 'price'));
@@ -480,7 +480,7 @@ final class CriteriaTest extends TestCase
 
     public function testFromQueryWhenCursorKeyIsNamedByDigitsThenItsKindIsKeptAfterAnotherOne(): void
     {
-        /** @Given a schema declaring the kind of a field named by digits before another one */
+        /** @Given a schema declaring the kind of the field named by digits before another one */
         $schema = Schema::create()
             ->cursorKey(field: '7', valueKind: ValueKind::INTEGER)
             ->cursorKey(field: 'name', valueKind: ValueKind::STRING)

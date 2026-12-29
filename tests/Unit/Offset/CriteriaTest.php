@@ -34,7 +34,7 @@ final class CriteriaTest extends TestCase
 
     public function testPageWhenBuiltFromRequestThenReturnsOffsetPage(): void
     {
-        /** @Given a criteria parsed from a request carrying a page size of three */
+        /** @Given criteria parsed from a request carrying a page size of three */
         $criteria = Criteria::fromQueryWithDefaultSchema(request: Query::from(parameters: ['page' => ['size' => '3']]));
 
         /** @When building an offset page from the total element count and the items */
@@ -64,7 +64,7 @@ final class CriteriaTest extends TestCase
 
     public function testSliceWhenBuiltFromRequestThenReturnsOffsetSlice(): void
     {
-        /** @Given a criteria parsed from a request carrying a page size of three */
+        /** @Given criteria parsed from a request carrying a page size of three */
         $criteria = Criteria::fromQueryWithDefaultSchema(request: Query::from(parameters: ['page' => ['size' => '3']]));
 
         /** @When building an offset slice from the items fetched for the page size plus one */
