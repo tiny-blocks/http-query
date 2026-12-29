@@ -284,7 +284,7 @@ final class KeysetTest extends TestCase
         $this->expectException(CursorIsInvalid::class);
         $this->expectExceptionMessage('Cursor token is invalid and could not be decoded.');
 
-        /** @When the criteria is parsed from the request */
+        /** @When the criteria are parsed from the request */
         Criteria::fromQuery(schema: $this->schema, request: $request);
     }
 
@@ -316,7 +316,7 @@ final class KeysetTest extends TestCase
         /** @Then an exception indicating the cursor is invalid is raised */
         $this->expectException(CursorIsInvalid::class);
 
-        /** @When the criteria is parsed from the request */
+        /** @When the criteria are parsed from the request */
         Criteria::fromQuery(schema: $this->schema, request: $request);
     }
 

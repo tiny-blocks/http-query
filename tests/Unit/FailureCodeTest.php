@@ -82,7 +82,7 @@ final class FailureCodeTest extends TestCase
         $request = Query::from(parameters: $parameters);
 
         try {
-            /** @When the criteria is parsed from the request */
+            /** @When the criteria are parsed from the request */
             OffsetCriteria::fromQuery(schema: $schema, request: $request);
 
             self::fail('The request was expected to be refused.');
@@ -110,7 +110,7 @@ final class FailureCodeTest extends TestCase
         $this->expectExceptionCode(400);
         $this->expectExceptionMessage($message);
 
-        /** @When the cursor criteria is parsed from the request */
+        /** @When the cursor criteria are parsed from the request */
         CursorCriteria::fromQuery(schema: $this->schema, request: $request);
     }
 
@@ -128,7 +128,7 @@ final class FailureCodeTest extends TestCase
         $this->expectExceptionCode(400);
         $this->expectExceptionMessage($message);
 
-        /** @When the cursor criteria is parsed from the request */
+        /** @When the cursor criteria are parsed from the request */
         CursorCriteria::fromQuery(schema: $this->schema, request: $request);
     }
 
@@ -146,7 +146,7 @@ final class FailureCodeTest extends TestCase
         $this->expectExceptionCode(400);
         $this->expectExceptionMessage($message);
 
-        /** @When the offset criteria is parsed from the request */
+        /** @When the offset criteria are parsed from the request */
         OffsetCriteria::fromQuery(schema: $this->schema, request: $request);
     }
 
@@ -164,7 +164,7 @@ final class FailureCodeTest extends TestCase
         $this->expectExceptionCode(400);
         $this->expectExceptionMessage($message);
 
-        /** @When the criteria is parsed from the request */
+        /** @When the criteria are parsed from the request */
         $criteria($this->schema, $request);
     }
 
@@ -181,7 +181,7 @@ final class FailureCodeTest extends TestCase
         $this->expectExceptionCode(400);
         $this->expectExceptionMessage($message);
 
-        /** @When the offset criteria is parsed from the request */
+        /** @When the offset criteria are parsed from the request */
         OffsetCriteria::fromQuery(schema: $this->schema, request: $request);
     }
 

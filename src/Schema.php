@@ -279,7 +279,7 @@ final readonly class Schema
     /**
      * Returns the sort echoed in every navigation link, the submitted sort completed when the tie-breaker is echoed.
      *
-     * <p>By default the links echo the sort exactly as the client sent it. When the schema echoes the
+     * <p>By default, the links echo the sort exactly as the client sent it. When the schema echoes the
      * tie-breaker, a submitted sort that does not order by the tie-breaker field is completed by it, in
      * the direction of the last order, so the links carry the effective sort. A request carrying no sort
      * is echoed with no sort either way.</p>
@@ -310,7 +310,7 @@ final readonly class Schema
     /**
      * Returns the validated comparisons read from the filter.
      *
-     * <p>By default the filter must be a single comparison or an AND group of comparisons, and any
+     * <p>By default, the filter must be a single comparison or an AND group of comparisons, and any
      * other shape is rejected. When the schema allows disjunction, every comparison leaf of the
      * filter tree is validated regardless of the connective, and the consumer reads the tree from
      * <code>Criteria::filter()</code> to render it.</p>
@@ -349,7 +349,7 @@ final readonly class Schema
     /**
      * Returns a copy of the Schema whose navigation links echo the submitted sort completed by the tie-breaker.
      *
-     * <p>By default the links echo the sort exactly as the client sent it, while the effective sort gains
+     * <p>By default, the links echo the sort exactly as the client sent it, while the effective sort gains
      * the tie-breaker. Once echoed, a submitted sort that does not order by the tie-breaker field reaches
      * every navigation link completed by it, the self link included, so the links carry the same order the
      * store applies. A request carrying no sort still renders links without one. Without a declared

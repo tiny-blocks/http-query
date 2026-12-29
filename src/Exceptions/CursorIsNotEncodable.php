@@ -40,7 +40,7 @@ final class CursorIsNotEncodable extends LogicException implements HttpQueryExce
     }
 
     /**
-     * Creates a CursorIsNotEncodable from the type of a value that JSON writes as a list or an object.
+     * Creates a CursorIsNotEncodable from the type of the value that JSON writes as a list or an object.
      *
      * @param string $type The type of the value, the value kept out of the message.
      * @return CursorIsNotEncodable The composed exception describing the type that cannot be a cursor key.

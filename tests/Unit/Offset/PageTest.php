@@ -25,7 +25,7 @@ final class PageTest extends TestCase
 {
     public function testNavigationWhenTotalIsZeroThenThereIsNoPage(): void
     {
-        /** @Given a criteria on the first page */
+        /** @Given criteria on the first page */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['number' => '1', 'size' => '20']])
         );
@@ -58,7 +58,7 @@ final class PageTest extends TestCase
 
     public function testNavigationWhenLastPageGivenThenHasNoNextPage(): void
     {
-        /** @Given a criteria on the last page */
+        /** @Given criteria on the last page */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['number' => '24', 'size' => '20']])
         );
@@ -81,7 +81,7 @@ final class PageTest extends TestCase
 
     public function testItemsWhenPageGivenThenCarriesTheProvidedItems(): void
     {
-        /** @Given a criteria on the third page with a page size of twenty */
+        /** @Given criteria on the third page with a page size of twenty */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['number' => '3', 'size' => '20']])
         );
@@ -95,7 +95,7 @@ final class PageTest extends TestCase
 
     public function testFromWhenTotalIsNegativeThenThrowsTotalIsNegative(): void
     {
-        /** @Given a criteria on the first page */
+        /** @Given criteria on the first page */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['number' => '1', 'size' => '20']])
         );
@@ -110,7 +110,7 @@ final class PageTest extends TestCase
 
     public function testNavigationWhenFirstPageGivenThenHasNoPreviousPage(): void
     {
-        /** @Given a criteria on the first page */
+        /** @Given criteria on the first page */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['number' => '1', 'size' => '20']])
         );
@@ -139,7 +139,7 @@ final class PageTest extends TestCase
 
     public function testTotalWhenPageGivenThenReturnsTheTotalElementCount(): void
     {
-        /** @Given a criteria on the first page with a page size of twenty */
+        /** @Given criteria on the first page with a page size of twenty */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['number' => '1', 'size' => '20']])
         );
@@ -153,7 +153,7 @@ final class PageTest extends TestCase
 
     public function testWithMetadataWhenAppliedTwiceThenBothEntriesAreKept(): void
     {
-        /** @Given a criteria on the first page with a page size of twenty */
+        /** @Given criteria on the first page with a page size of twenty */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['number' => '1', 'size' => '20']])
         );
@@ -179,7 +179,7 @@ final class PageTest extends TestCase
 
     public function testPreviousWhenTheTotalIsZeroThenThereIsNoPreviousPage(): void
     {
-        /** @Given a criteria on the fifth page */
+        /** @Given criteria on the fifth page */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['number' => '5', 'size' => '20']])
         );
@@ -216,7 +216,7 @@ final class PageTest extends TestCase
 
     public function testToResponseWhenItemsAreTextsThenTheyAreWrittenAsGiven(): void
     {
-        /** @Given a criteria on the first page */
+        /** @Given criteria on the first page */
         $criteria = Criteria::fromQueryWithDefaultSchema(request: Query::from(parameters: []));
 
         /** @When rendering a page of texts */
@@ -235,7 +235,7 @@ final class PageTest extends TestCase
         /** @And the payer of the last one, decoded from a JSON column */
         $payments[1]->payer = json_decode('{"name":"Ana","phone":null}');
 
-        /** @And a criteria on the first page */
+        /** @And criteria on the first page */
         $criteria = Criteria::fromQueryWithDefaultSchema(request: Query::from(parameters: []));
 
         /** @When rendering the page of those payments */
@@ -253,7 +253,7 @@ final class PageTest extends TestCase
     {
         /** @Given rows whose keys are texts or repeat */
 
-        /** @And a criteria on the first page */
+        /** @And criteria on the first page */
         $criteria = Criteria::fromQueryWithDefaultSchema(request: Query::from(parameters: []));
 
         /** @When rendering the page of those rows */
@@ -265,7 +265,7 @@ final class PageTest extends TestCase
 
     public function testTotalPagesWhenTotalIsNotAMultipleOfPerPageThenRoundsUp(): void
     {
-        /** @Given a criteria on the first page with a page size of twenty */
+        /** @Given criteria on the first page with a page size of twenty */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['number' => '1', 'size' => '20']])
         );
@@ -279,7 +279,7 @@ final class PageTest extends TestCase
 
     public function testWithMetadataWhenAKeyCollidesThenThePaginationEntryWins(): void
     {
-        /** @Given a criteria on the first page with a page size of twenty */
+        /** @Given criteria on the first page with a page size of twenty */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['number' => '1', 'size' => '20']])
         );
@@ -303,7 +303,7 @@ final class PageTest extends TestCase
 
     public function testMetadataWhenMiddlePageGivenThenCarriesEveryFlagAndCount(): void
     {
-        /** @Given a criteria on a middle page with a page size of twenty */
+        /** @Given criteria on a middle page with a page size of twenty */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['number' => '3', 'size' => '20']])
         );
@@ -342,7 +342,7 @@ final class PageTest extends TestCase
 
     public function testNavigationWhenFirstPageGivenThenOmitsThePreviousRelation(): void
     {
-        /** @Given a criteria on the first page of a multi-page result */
+        /** @Given criteria on the first page of a multi-page result */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['number' => '1', 'size' => '20']])
         );
@@ -361,7 +361,7 @@ final class PageTest extends TestCase
 
     public function testPreviousWhenThePageIsAfterTheLastThenPointsAtTheLastPage(): void
     {
-        /** @Given a criteria far beyond the last page */
+        /** @Given criteria far beyond the last page */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['number' => '999', 'size' => '20']])
         );
@@ -378,7 +378,7 @@ final class PageTest extends TestCase
 
     public function testToResponseWhenMiddlePageGivenThenRendersBodyAndLinkHeader(): void
     {
-        /** @Given a criteria on the third page with a page size of twenty */
+        /** @Given criteria on the third page with a page size of twenty */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['number' => '3', 'size' => '20']])
         );
@@ -424,7 +424,7 @@ final class PageTest extends TestCase
     {
         /** @Given a row that holds an object at some depth, and its written form */
 
-        /** @And a criteria on the first page */
+        /** @And criteria on the first page */
         $criteria = Criteria::fromQueryWithDefaultSchema(request: Query::from(parameters: []));
 
         /** @When rendering the page of a plain row followed by that one */
@@ -438,7 +438,7 @@ final class PageTest extends TestCase
 
     public function testNavigationWhenMiddlePageGivenThenExposesEverySurroundingPage(): void
     {
-        /** @Given a criteria on a middle page with a page size of twenty */
+        /** @Given criteria on a middle page with a page size of twenty */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['number' => '3', 'size' => '20']])
         );
@@ -484,7 +484,7 @@ final class PageTest extends TestCase
 
     public function testWithMetadataWhenRenderedThenMetaCarriesItAndTheLinkHeaderHolds(): void
     {
-        /** @Given a criteria on the first page with a page size of twenty */
+        /** @Given criteria on the first page with a page size of twenty */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['number' => '1', 'size' => '20']])
         );
@@ -524,7 +524,7 @@ final class PageTest extends TestCase
 
     public function testNavigationWhenMiddlePageGivenThenTheFirstTargetPointsAtTheFirstPage(): void
     {
-        /** @Given a criteria on a middle page of a multi-page result */
+        /** @Given criteria on a middle page of a multi-page result */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['number' => '3', 'size' => '20']])
         );
@@ -544,7 +544,7 @@ final class PageTest extends TestCase
 
     public function testNavigationWhenTotalIsLargestIntegerThenLastPageStaysWithinTheCeiling(): void
     {
-        /** @Given a criteria on the page before the ceiling with a page size of twenty */
+        /** @Given criteria on the page before the ceiling with a page size of twenty */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['number' => '461168601842738790', 'size' => '20']])
         );
@@ -564,7 +564,7 @@ final class PageTest extends TestCase
 
     public function testNavigationWhenMiddlePageGivenThenListsFirstPreviousNextAndLastTargets(): void
     {
-        /** @Given a criteria on a middle page of a multi-page result */
+        /** @Given criteria on a middle page of a multi-page result */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['number' => '3', 'size' => '20']])
         );
@@ -583,7 +583,7 @@ final class PageTest extends TestCase
 
     public function testNavigationWhenTotalIsLargestIntegerAndPerPageIsOneThenLastPageIsLargestInteger(): void
     {
-        /** @Given a criteria on the first page with a page size of one */
+        /** @Given criteria on the first page with a page size of one */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['number' => '1', 'size' => '1']])
         );

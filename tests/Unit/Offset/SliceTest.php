@@ -23,7 +23,7 @@ final class SliceTest extends TestCase
             yield from [['id' => 3], ['id' => 4]];
         };
 
-        /** @And a criteria with a page size of three */
+        /** @And criteria with a page size of three */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['size' => '3']])
         );
@@ -40,7 +40,7 @@ final class SliceTest extends TestCase
 
     public function testToResponseWhenSliceGivenThenRendersBodyAndLinkHeader(): void
     {
-        /** @Given a criteria on the second page with a page size of three */
+        /** @Given criteria on the second page with a page size of three */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['number' => '2', 'size' => '3']])
         );
@@ -79,7 +79,7 @@ final class SliceTest extends TestCase
 
     public function testOffsetWhenSecondPageGivenThenReturnsTheZeroBasedOffset(): void
     {
-        /** @Given a criteria on the second page with a page size of three */
+        /** @Given criteria on the second page with a page size of three */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['number' => '2', 'size' => '3']])
         );
@@ -93,7 +93,7 @@ final class SliceTest extends TestCase
 
     public function testNavigationWhenExtraElementFetchedThenHasNextAndTrimsItems(): void
     {
-        /** @Given a criteria on the second page with a page size of three */
+        /** @Given criteria on the second page with a page size of three */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['number' => '2', 'size' => '3']])
         );
@@ -133,7 +133,7 @@ final class SliceTest extends TestCase
 
     public function testNavigationWhenNoExtraElementOnFirstPageThenNoNextAndNoPrevious(): void
     {
-        /** @Given a criteria on the first page with a page size of three */
+        /** @Given criteria on the first page with a page size of three */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['number' => '1', 'size' => '3']])
         );
@@ -162,7 +162,7 @@ final class SliceTest extends TestCase
 
     public function testNavigationWhenMiddlePageGivenThenListsFirstPreviousAndNextRelations(): void
     {
-        /** @Given a criteria on a middle page fetched for the page size plus one */
+        /** @Given criteria on a middle page fetched for the page size plus one */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['number' => '2', 'size' => '3']])
         );
@@ -181,7 +181,7 @@ final class SliceTest extends TestCase
 
     public function testNavigationWhenMiddlePageGivenThenTheFirstTargetPointsAtTheFirstPage(): void
     {
-        /** @Given a criteria on a middle page fetched for the page size plus one */
+        /** @Given criteria on a middle page fetched for the page size plus one */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['number' => '2', 'size' => '3']])
         );
@@ -201,7 +201,7 @@ final class SliceTest extends TestCase
 
     public function testNavigationWhenMiddlePageGivenThenTheNextTargetPointsAtTheFollowingPage(): void
     {
-        /** @Given a criteria on a middle page fetched for the page size plus one */
+        /** @Given criteria on a middle page fetched for the page size plus one */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['number' => '2', 'size' => '3']])
         );
@@ -221,7 +221,7 @@ final class SliceTest extends TestCase
 
     public function testNavigationWhenFirstPageWithoutExtraElementThenListsOnlyTheFirstRelation(): void
     {
-        /** @Given a criteria on the first page fetched within the page size */
+        /** @Given criteria on the first page fetched within the page size */
         $criteria = Criteria::fromQueryWithDefaultSchema(
             request: Query::from(parameters: ['page' => ['number' => '1', 'size' => '3']])
         );

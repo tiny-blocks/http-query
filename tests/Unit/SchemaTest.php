@@ -128,7 +128,7 @@ final class SchemaTest extends TestCase
         /** @When resolving it under a schema completed by the identifier */
         $actual = Schema::create()->sortable(fields: $fields)->tieBreaker(field: 'id')->sortFor(sort: $sort);
 
-        /** @Then it is accepted, and the tie-breaker does not count towards the maximum */
+        /** @Then it is accepted, and the tie-breaker does not count toward the maximum */
         self::assertSame('a,b,c,d,e,f,g,h,i,j,id', $actual->toExpression());
     }
 
@@ -207,7 +207,7 @@ final class SchemaTest extends TestCase
             ->defaultSort(sort: Sort::fromExpression(expression: 'name,-name'))
             ->maxSortFields(maxSortFields: 0);
 
-        /** @When resolving the effective sort of a request carrying no sort */
+        /** @When resolving the effective sort for a request carrying no sort */
         $actual = $schema->sortFor(sort: Sort::fromExpression(expression: ''));
 
         /** @Then the default sort is not subject to the rules of a client sort */
@@ -251,7 +251,7 @@ final class SchemaTest extends TestCase
     {
         /** @Given a schema copy derived after the identifier was declared as the tie-breaker */
 
-        /** @When resolving the effective sort of a request carrying no sort */
+        /** @When resolving the effective sort for a request carrying no sort */
         $sort = $schema->sortFor(sort: Sort::fromExpression(expression: ''));
 
         /** @Then the copy still completes the effective sort with the identifier */
@@ -327,7 +327,7 @@ final class SchemaTest extends TestCase
         $this->expectException(SortExpressionIsInvalid::class);
         $this->expectExceptionMessage('Sort must carry at most 1 fields, but <2> were given.');
 
-        /** @When resolving the effective sort of a client sort over two fields */
+        /** @When resolving the effective sort for a client sort over two fields */
         $schema->sortFor(sort: Sort::fromExpression(expression: 'name,created_at'));
     }
 
@@ -392,7 +392,7 @@ final class SchemaTest extends TestCase
             ->tieBreaker(field: 'id')
             ->defaultSort(sort: Sort::fromExpression(expression: '-created_at'));
 
-        /** @When resolving the effective sort of a request carrying no sort */
+        /** @When resolving the effective sort for a request carrying no sort */
         $sort = $schema->sortFor(sort: Sort::fromExpression(expression: ''));
 
         /** @Then the default sort is completed by the identifier in its descending direction */
@@ -419,7 +419,7 @@ final class SchemaTest extends TestCase
         /** @Given a schema completed by the identifier and declaring no default sort */
         $schema = Schema::create()->tieBreaker(field: 'id');
 
-        /** @When resolving the effective sort of a request carrying no sort */
+        /** @When resolving the effective sort for a request carrying no sort */
         $sort = $schema->sortFor(sort: Sort::fromExpression(expression: ''));
 
         /** @Then the effective sort is the identifier alone, ascending */
@@ -448,7 +448,7 @@ final class SchemaTest extends TestCase
         $this->expectException(SortFieldNotAllowed::class);
         $this->expectExceptionMessage('<status>');
 
-        /** @When resolving the effective sort of a client sort by an undeclared field */
+        /** @When resolving the effective sort for a client sort by an undeclared field */
         $schema->sortFor(sort: Sort::fromExpression(expression: 'id,status'));
     }
 
