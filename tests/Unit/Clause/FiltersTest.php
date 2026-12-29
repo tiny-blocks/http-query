@@ -18,6 +18,7 @@ use TinyBlocks\HttpQuery\Clause\Fragment;
 use TinyBlocks\HttpQuery\Clause\OperatorRenderer;
 use TinyBlocks\HttpQuery\Comparison;
 use TinyBlocks\HttpQuery\Exceptions\FilterColumnNotMapped;
+use TinyBlocks\HttpQuery\Exceptions\FilterValueCountIsInvalid;
 use TinyBlocks\HttpQuery\Group;
 use TinyBlocks\HttpQuery\Internal\AnchoredPrefix;
 use TinyBlocks\HttpQuery\LogicalOperator;
@@ -485,6 +486,32 @@ final class FiltersTest extends TestCase
         self::assertSame(['filter_0' => 'PAID'], $filters->parameters());
     }
 
+    /**
+     * @param list<string> $values
+     */
+    #[DataProvider('comparisonsWithoutOneValue')]
+    public function testFromWhenAnOperatorOfOneValueHasAnotherNumberThenIsRefused(
+        array $values,
+        Operator $operator
+    ): void {
+        /** @Given a comparison made by the code of the endpoint, with another number of values */
+        $comparison = Comparison::of(field: 'status', values: $values, operator: $operator);
+
+        /** @Then it is refused, as a mistake of the endpoint */
+        $this->expectException(FilterValueCountIsInvalid::class);
+        $this->expectExceptionCode(0);
+        $this->expectExceptionMessage(
+            sprintf(
+                'Operator <%s> takes one value for filter field <status>, but <%d> were given.',
+                $operator->value,
+                count($values)
+            )
+        );
+
+        /** @When rendering the predicate */
+        Filters::from(FilterColumns::create()->plain(field: 'status', column: 'status'), [$comparison]);
+    }
+
     public function testFromWhenOperatorIsGreaterThanOrEqualThenRendersAComparison(): void
     {
         /** @Given a comparison with a lower bound */
@@ -523,6 +550,28 @@ final class FiltersTest extends TestCase
         /** @Then the custom rendering is used instead of the built-in equality */
         self::assertSame('(LOWER(pme.name) LIKE LOWER(:filter_0))', $filters->sql());
         self::assertSame(['filter_0' => '%acme%'], $filters->parameters());
+    }
+
+    public function testFromWhenACustomRendererSupportsTheOperatorThenItReceivesEveryValue(): void
+    {
+        /** @Given a comparison with several values and an operator of one value */
+        $comparison = Comparison::of(field: 'status', values: ['paid', 'open'], operator: Operator::EQUAL);
+
+        /** @And a custom renderer for that operator */
+        $renderer = ConstantOperatorRenderer::from(
+            fragment: Fragment::of(sql: 'status = ANY(:any)', parameters: ['any' => 'paid,open']),
+            operator: Operator::EQUAL
+        );
+
+        /** @When rendering the predicate with it */
+        $filters = Filters::from(
+            FilterColumns::create()->plain(field: 'status', column: 'status'),
+            [$comparison],
+            $renderer
+        );
+
+        /** @Then the custom renderer answers for the values */
+        self::assertSame('(status = ANY(:any))', $filters->sql());
     }
 
     public function testFromWhenCustomRendererWritesADisjunctionThenItStaysApartFromTheScope(): void
@@ -647,6 +696,16 @@ final class FiltersTest extends TestCase
             'underscore'  => ['value' => 'a_b', 'bound' => 'a!_b%'],
             'backslash'   => ['value' => 'a\\b', 'bound' => 'a\\b%'],
             'no wildcard' => ['value' => 'jose', 'bound' => 'jose%']
+        ];
+    }
+
+    public static function comparisonsWithoutOneValue(): array
+    {
+        return [
+            'None'    => ['values' => [], 'operator' => Operator::EQUAL],
+            'Two'     => ['values' => ['paid', 'open'], 'operator' => Operator::EQUAL],
+            'Prefix'  => ['values' => ['pa', 'op'], 'operator' => Operator::STARTS_WITH],
+            'Greater' => ['values' => ['1', '2'], 'operator' => Operator::GREATER_THAN]
         ];
     }
 }

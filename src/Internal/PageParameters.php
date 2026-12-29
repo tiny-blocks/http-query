@@ -6,6 +6,7 @@ namespace TinyBlocks\HttpQuery\Internal;
 
 use TinyBlocks\Http\Attribute;
 use TinyBlocks\HttpQuery\Exceptions\CursorIsInvalid;
+use TinyBlocks\HttpQuery\Exceptions\PageMemberNotAllowed;
 use TinyBlocks\HttpQuery\Exceptions\PageNumberOutOfRange;
 use TinyBlocks\HttpQuery\Exceptions\PageParameterIsInvalid;
 use TinyBlocks\HttpQuery\Exceptions\PageSizeOutOfRange;
@@ -19,7 +20,7 @@ final readonly class PageParameters
     ) {
     }
 
-    public static function from(Attribute $page): PageParameters
+    public static function from(Attribute $page, PagePosition $position): PageParameters
     {
         $parameters = $page->toArray();
 
@@ -27,6 +28,10 @@ final readonly class PageParameters
 
         if ($isList || $page->toString() !== '') {
             throw new PageParameterIsInvalid();
+        }
+
+        if (array_diff_key($parameters, ['size' => null, $position->value => null]) !== []) {
+            throw PageMemberNotAllowed::from(position: $position->value);
         }
 
         return new PageParameters(

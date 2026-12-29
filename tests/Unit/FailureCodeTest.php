@@ -21,6 +21,7 @@ use TinyBlocks\HttpQuery\Exceptions\FilterOperatorNotAllowed;
 use TinyBlocks\HttpQuery\Exceptions\FilterShapeNotSupported;
 use TinyBlocks\HttpQuery\Exceptions\FilterValueNotAllowed;
 use TinyBlocks\HttpQuery\Exceptions\OffsetOutOfRange;
+use TinyBlocks\HttpQuery\Exceptions\PageMemberNotAllowed;
 use TinyBlocks\HttpQuery\Exceptions\PageNumberOutOfRange;
 use TinyBlocks\HttpQuery\Exceptions\PageParameterIsInvalid;
 use TinyBlocks\HttpQuery\Exceptions\PageSizeOutOfRange;
@@ -147,6 +148,24 @@ final class FailureCodeTest extends TestCase
 
         /** @When the offset criteria is parsed from the request */
         OffsetCriteria::fromQuery(schema: $this->schema, request: $request);
+    }
+
+    #[DataProvider('refusedPageMembers')]
+    public function testCriteriaWhenAMemberOfThePageIsUnknownThenTheCodeIsBadRequest(
+        array $page,
+        string $message,
+        Closure $criteria
+    ): void {
+        /** @Given a request whose page has a member that the endpoint does not read */
+        $request = Query::from(parameters: ['sort' => 'id', 'page' => $page]);
+
+        /** @Then the members that the endpoint reads are named, without the one of the request */
+        $this->expectException(PageMemberNotAllowed::class);
+        $this->expectExceptionCode(400);
+        $this->expectExceptionMessage($message);
+
+        /** @When the criteria is parsed from the request */
+        $criteria($this->schema, $request);
     }
 
     #[DataProvider('refusedPageNumbers')]
@@ -388,6 +407,37 @@ final class FailureCodeTest extends TestCase
             'Declared name is reserved'  => [
                 'exception' => PreservedParameterIsInvalid::class,
                 'mistake'   => static fn() => $schema->preserving(parameters: ['page'])
+            ]
+        ];
+    }
+
+    public static function refusedPageMembers(): array
+    {
+        $cursor = CursorCriteria::fromQuery(...);
+        $offset = OffsetCriteria::fromQuery(...);
+        $cursorMembers = 'Page accepts only page[size] and page[cursor].';
+        $offsetMembers = 'Page accepts only page[size] and page[number].';
+
+        return [
+            'Number of a cursor page'          => [
+                'page'     => ['number' => '2'],
+                'message'  => $cursorMembers,
+                'criteria' => $cursor
+            ],
+            'Cursor of an offset page'         => [
+                'page'     => ['cursor' => 'WzVd'],
+                'message'  => $offsetMembers,
+                'criteria' => $offset
+            ],
+            'Unknown member of a cursor page'  => [
+                'page'     => ['size' => '10', 'limit' => '10'],
+                'message'  => $cursorMembers,
+                'criteria' => $cursor
+            ],
+            'Unknown member of an offset page' => [
+                'page'     => ['size' => '10', 'number' => '1', 'limit' => '10'],
+                'message'  => $offsetMembers,
+                'criteria' => $offset
             ]
         ];
     }

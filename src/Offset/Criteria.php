@@ -11,6 +11,7 @@ use TinyBlocks\HttpQuery\Exceptions\FilterFieldNotAllowed;
 use TinyBlocks\HttpQuery\Exceptions\FilterOperatorNotAllowed;
 use TinyBlocks\HttpQuery\Exceptions\FilterShapeNotSupported;
 use TinyBlocks\HttpQuery\Exceptions\FilterValueNotAllowed;
+use TinyBlocks\HttpQuery\Exceptions\PageMemberNotAllowed;
 use TinyBlocks\HttpQuery\Exceptions\PageNumberOutOfRange;
 use TinyBlocks\HttpQuery\Exceptions\PageParameterIsInvalid;
 use TinyBlocks\HttpQuery\Exceptions\PageSizeOutOfRange;
@@ -20,6 +21,7 @@ use TinyBlocks\HttpQuery\Exceptions\SortFieldNotAllowed;
 use TinyBlocks\HttpQuery\Exceptions\TotalIsNegative;
 use TinyBlocks\HttpQuery\Filter;
 use TinyBlocks\HttpQuery\Internal\Offset\RequestedPage;
+use TinyBlocks\HttpQuery\Internal\PagePosition;
 use TinyBlocks\HttpQuery\Internal\Query;
 use TinyBlocks\HttpQuery\Limit;
 use TinyBlocks\HttpQuery\PreservedParameters;
@@ -59,6 +61,7 @@ final readonly class Criteria
      * @throws SortExpressionIsInvalid If the sort cannot be parsed, repeats a field, or carries too many fields.
      * @throws PageNumberOutOfRange If the page number is not an integer, is less than 1, or its offset does not fit.
      * @throws PageParameterIsInvalid If the page parameter is a plain value or a list, not the page family.
+     * @throws PageMemberNotAllowed If the page has a member other than size and number.
      * @throws PageSizeOutOfRange If the page size is not an integer or falls outside the valid range.
      * @throws FilterShapeNotSupported If the filter is not a comparison or an AND group of comparisons.
      * @throws FilterFieldNotAllowed If a comparison targets a field that was never allowed.
@@ -69,7 +72,7 @@ final readonly class Criteria
      */
     public static function fromQuery(Schema $schema, ServerRequestInterface $request): Criteria
     {
-        $query = Query::from(schema: $schema, request: $request);
+        $query = Query::from(schema: $schema, request: $request, position: PagePosition::NUMBER);
 
         return new Criteria(
             sort: $query->sort(),
@@ -94,6 +97,7 @@ final readonly class Criteria
      * @throws SortExpressionIsInvalid If the sort cannot be parsed, repeats a field, or carries too many fields.
      * @throws PageNumberOutOfRange If the page number is not an integer, is less than 1, or its offset does not fit.
      * @throws PageParameterIsInvalid If the page parameter is a plain value or a list, not the page family.
+     * @throws PageMemberNotAllowed If the page has a member other than size and number.
      * @throws PageSizeOutOfRange If the page size is not an integer or falls outside the valid range.
      * @throws FilterShapeNotSupported If the filter is not a comparison or an AND group of comparisons.
      * @throws FilterFieldNotAllowed If a comparison targets a field that was never allowed.

@@ -135,7 +135,7 @@ final readonly class Token
      * Returns the opaque, URI-safe token.
      *
      * @return string The opaque token, empty when the token is absent.
-     * @throws CursorIsNotEncodable If a key value cannot be written as JSON.
+     * @throws CursorIsNotEncodable If a key value cannot be written as a single JSON value.
      */
     public function toString(): string
     {

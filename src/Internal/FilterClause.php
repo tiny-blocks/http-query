@@ -35,14 +35,10 @@ final readonly class FilterClause
             return Fragment::of(sql: $withoutValues, parameters: []);
         }
 
-        $compared = $comparison->hasOperator(operator: Operator::STARTS_WITH)
-            ? array_map(AnchoredPrefix::from(...), $comparison->values())
-            : $comparison->values();
-
         $parameters = [];
         $bindings = [];
 
-        foreach ($compared as $index => $comparedValue) {
+        foreach (ComparedValues::of(comparison: $comparison)->toArray() as $index => $comparedValue) {
             $placeholder = Placeholder::filter(position: ($offset + $index));
             $parameters[$placeholder->name] = $column->normalize(value: $comparedValue);
             $bindings[] = $placeholder->boundTo(column: $column);
