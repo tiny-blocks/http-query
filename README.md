@@ -2,8 +2,6 @@
 
 [![License](https://img.shields.io/badge/license-MIT-green)](https://github.com/tiny-blocks/http-query/blob/main/LICENSE)
 
-Documentation: [tiny-blocks.github.io/http-query](https://tiny-blocks.github.io/http-query/)
-
 * [Overview](#overview)
 * [Installation](#installation)
 * [How to use](#how-to-use)
@@ -63,6 +61,8 @@ the library validates the query string, gives you typed values and SQL fragments
 response with the `data`, `meta`, and `links` members of JSON:API and an RFC 8288 `Link` header.
 
 It works with any PSR-7 request and never connects to a database. You run the query and hand over the rows.
+
+Documentation: [tiny-blocks.github.io/http-query](https://tiny-blocks.github.io/http-query/)
 
 ## Installation
 
