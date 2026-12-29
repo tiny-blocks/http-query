@@ -6,6 +6,7 @@ namespace TinyBlocks\HttpQuery\Cursor;
 
 use Closure;
 use TinyBlocks\HttpQuery\Exceptions\CursorIsInvalid;
+use TinyBlocks\HttpQuery\Exceptions\CursorKeyIsMissing;
 use TinyBlocks\HttpQuery\Filter;
 use TinyBlocks\HttpQuery\Internal\Cursor\SortKeys;
 use TinyBlocks\HttpQuery\Limit;
@@ -63,14 +64,15 @@ final readonly class Keyset
      * Builds the cursor page from the items and an optional ordering-key extractor.
      *
      * <p>When the extractor is omitted, the ordering keys are read from the effective sort fields on
-     * each array-shaped row, so the cursor keys come from the source rows. A row without one of these fields
-     * gives a next cursor that repeats or loses rows. The next cursor is valid only under the effective sort. See
-     * {@see Token::fromKeys()} for a row that holds an Instant.</p>
+     * each array-shaped row, so the cursor keys come from the source rows. Only the last row of a page that has a
+     * next one is read. The next cursor is valid only under the effective sort. See {@see Token::fromKeys()} for a
+     * row that holds an Instant.</p>
      *
      * @template TElement
      * @param iterable<TElement> $items The items fetched for the page size plus one.
      * @param Closure(TElement): list<mixed>|null $keysOf Extracts the ordering key values from an element.
      * @return Page<TElement> The cursor page carrying the trimmed items and the next cursor.
+     * @throws CursorKeyIsMissing If there is no extractor and the row has no field of the sort. A null is a value.
      */
     public function page(iterable $items, ?Closure $keysOf = null): Page
     {

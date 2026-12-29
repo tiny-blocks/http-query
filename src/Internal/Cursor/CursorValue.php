@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyBlocks\HttpQuery\Internal\Cursor;
 
+use TinyBlocks\HttpQuery\Exceptions\CursorIsNotEncodable;
 use TinyBlocks\HttpQuery\ValueKind;
 use TinyBlocks\Time\Instant;
 use TinyBlocks\Time\Precision;
@@ -47,9 +48,21 @@ final readonly class CursorValue
 
     public function encodable(): mixed
     {
-        return $this->value instanceof Instant
+        $value = $this->value instanceof Instant
             ? str_replace('.000000', '', $this->value->toIso8601(precision: Precision::Microseconds))
             : $this->value;
+
+        [$written] = is_object($value)
+            ? CursorCodec::decode(token: CursorCodec::encode(payload: [$value]))
+            : [$value];
+
+        return match (true) {
+            is_array($written)                                 => throw CursorIsNotEncodable::fromType(
+                type: get_debug_type($value)
+            ),
+            !CursorValue::from(value: $written)->isBindable() => throw CursorIsNotEncodable::fromNullByte(),
+            default                                            => $written
+        };
     }
 
     public function isBindable(): bool

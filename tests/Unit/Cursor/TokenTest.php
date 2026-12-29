@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Test\TinyBlocks\HttpQuery\Unit\Cursor;
 
+use DateTimeImmutable;
 use JsonException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionMethod;
+use Test\TinyBlocks\HttpQuery\Models\Identifier;
 use TinyBlocks\HttpQuery\Cursor\Token;
+use TinyBlocks\HttpQuery\Direction;
 use TinyBlocks\HttpQuery\Exceptions\CursorIsInvalid;
 use TinyBlocks\HttpQuery\Exceptions\CursorIsNotEncodable;
 use TinyBlocks\HttpQuery\Internal\Cursor\CursorCodec;
@@ -160,6 +163,23 @@ final class TokenTest extends TestCase
         self::assertSame('WyI-Pj4_Pz8iXQ', $rendered);
     }
 
+    #[DataProvider('keysWithoutASingleValue')]
+    public function testToStringWhenAKeyIsNotASingleValueThenItIsRefused(mixed $key, string $type): void
+    {
+        /** @Given a token whose second key is written as a list or an object */
+        $token = Token::fromKeys(keys: [1, $key]);
+
+        /** @Then its type is named, as a mistake of the endpoint */
+        $this->expectException(CursorIsNotEncodable::class);
+        $this->expectExceptionCode(0);
+        $this->expectExceptionMessage(
+            sprintf('Cursor key value of type <%s> is not written as a single value.', $type)
+        );
+
+        /** @When writing the token */
+        $token->toString();
+    }
+
     public function testBoundToWhenReceivedWithoutASortThenAcceptsAnySort(): void
     {
         /** @Given the string of a token that carries no sort, as every release up to 3.4.0 issued them */
@@ -239,6 +259,19 @@ final class TokenTest extends TestCase
 
         /** @Then it carries the whole moment, with a fraction only when there is one */
         self::assertSame([$key, 2], Token::from(token: $text)->toArray());
+    }
+
+    #[DataProvider('keysWrittenAsASingleValue')]
+    public function testToStringWhenAnObjectIsWrittenAsASingleValueThenItIsRead(mixed $key, mixed $expected): void
+    {
+        /** @Given a token whose key is an object that JSON writes as a single value */
+        $token = Token::fromKeys(keys: [$key]);
+
+        /** @When reading the token that was written */
+        $keys = Token::from(token: $token->toString())->toArray();
+
+        /** @Then the key is that value */
+        self::assertSame([$expected], $keys);
     }
 
     #[DataProvider('otherSorts')]
@@ -326,6 +359,21 @@ final class TokenTest extends TestCase
 
         /** @Then it yields the original key values */
         self::assertSame(['2024-01-01', 42], $keys);
+    }
+
+    public function testToStringWhenKeyHasANullByteThenThrowsCursorIsNotEncodable(): void
+    {
+        /** @Given a token backed by a text with a null byte */
+        $token = Token::fromKeys(keys: ["a\0b"]);
+
+        /** @Then an exception telling that the cursor could not be read back is raised */
+        $this->expectException(CursorIsNotEncodable::class);
+        $this->expectExceptionMessage(
+            'Cursor key value has a null byte, which the cursor refuses when it is read back.'
+        );
+
+        /** @When reading the text of the token */
+        $token->toString();
     }
 
     #[DataProvider('unencodableKeys')]
@@ -449,9 +497,19 @@ final class TokenTest extends TestCase
             'Infinity'     => ['key' => INF, 'reason' => 'Inf and NaN cannot be JSON encoded'],
             'Not a number' => ['key' => NAN, 'reason' => 'Inf and NaN cannot be JSON encoded'],
             'Binary text'  => [
-                'key'    => "\xff\x00",
+                'key'    => "\xff\xfe",
                 'reason' => 'Malformed UTF-8 characters, possibly incorrectly encoded'
             ]
+        ];
+    }
+
+    public static function keysWithoutASingleValue(): array
+    {
+        return [
+            'List'            => ['key' => [1, 2], 'type' => 'array'],
+            'Map'             => ['key' => ['id' => 1], 'type' => 'array'],
+            'Date-time'       => ['key' => new DateTimeImmutable('2026-01-15'), 'type' => 'DateTimeImmutable'],
+            'Object of a row' => ['key' => (object)['id' => 1], 'type' => 'stdClass']
         ];
     }
 
@@ -466,6 +524,14 @@ final class TokenTest extends TestCase
             'Padding in front'    => ['token' => '=WzEwXQ'],
             'Padding in excess'   => ['token' => 'WzEwXQ==='],
             'Nothing but padding' => ['token' => '==']
+        ];
+    }
+
+    public static function keysWrittenAsASingleValue(): array
+    {
+        return [
+            'Backed enum' => ['key' => Direction::DESCENDING, 'expected' => Direction::DESCENDING->value],
+            'Own JSON'    => ['key' => new Identifier(value: 'order-1'), 'expected' => 'order-1']
         ];
     }
 

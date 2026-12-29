@@ -198,7 +198,7 @@ final readonly class Page
      *
      * @param string $baseUri The base URI the navigation URIs are built on. Its path is enough.
      * @return ResponseInterface The response with the data, meta, and links, plus the Link header.
-     * @throws CursorIsNotEncodable If an ordering key value of the next cursor cannot be written as JSON.
+     * @throws CursorIsNotEncodable If a key of the next cursor cannot be written as a single JSON value.
      * @throws LinkUriIsInvalid If the base URI makes a link that is blank or has a line break or an angle bracket.
      * @throws ResponseBodyIsNotEncodable If a row or the metadata holds a value that JSON cannot carry.
      * @throws UnmappableSource If a row contains itself.

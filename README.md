@@ -161,10 +161,12 @@ Validates the request against the schema. There is one `Criteria` per kind of pa
 | `page[number]`, in offset pages | The page, from `1` on.                | `1`.              |
 | `page[cursor]`, in cursor pages | The `next` cursor of the page before. | The first page.   |
 
-The names are fixed. A parameter of the table with a wrong value is refused, and any other one is ignored. The
-exceptions are in `TinyBlocks\HttpQuery\Exceptions`:
+The names are fixed. A parameter of the table with a wrong value is refused, and one with any other name is ignored,
+except a member of `page`. The exceptions are in `TinyBlocks\HttpQuery\Exceptions`:
 
 * Raises `PageParameterIsInvalid` when `page` is a plain value or a list, such as `page=3`.
+* Raises `PageMemberNotAllowed` when `page` has a member that the endpoint does not read, such as `page[limit]`,
+  `page[cursor]` in offset pages, or `page[number]` in cursor pages.
 * Raises `PageSizeOutOfRange` when the size is not an integer, is below 1, or is above the maximum.
 * Raises `PageNumberOutOfRange` when the number is not an integer, is below 1, or is so large that its offset
   does not fit in a PHP `int`.
@@ -587,9 +589,10 @@ Raises `SortIsRequired` when there is no sort, no default sort, and no tie-break
 
 Builds the `Cursor\Page`. As in [slice](#slice), it needs one row more than the page size.
 
-The next cursor is read from each row as an array keyed by field. A row without a field of the sort gives a cursor that
-repeats or loses rows. For rows of any other shape, pass `keysOf`, a closure that returns the values of a row in the
-order of the sort.
+The next cursor is read from the last row of the page, an array keyed by field. Raises `CursorKeyIsMissing` when there
+is a next page and that row has no field of the sort, so select every one of them. For rows of any other shape, pass
+`keysOf`, a closure that returns the values of a row in the order of the sort. **A null counts as a value, so `keysOf`
+must not hide a missing field,** or the next pages repeat or lose rows.
 
 ```php
 $orders = [(object)['id' => 4822, 'createdAt' => '2026-01-29'], (object)['id' => 4821, 'createdAt' => '2026-01-28']];
@@ -600,8 +603,8 @@ $other->next()?->cursor()->toArray(); # ['2026-01-29', 4822]
 An `Instant` goes into the cursor as ISO 8601 in UTC. **When a text column holds the date-time in another form, return
 its text and not an `Instant`,** or rows are lost.
 
-Rendering the page raises `CursorIsNotEncodable` when one of these values cannot be written as JSON, such as a binary
-identifier.
+Rendering the page raises `CursorIsNotEncodable` when one of these values cannot be written as a single JSON value, such
+as a binary identifier, a text with a null byte, a list, or a `DateTimeImmutable`.
 
 A `Cursor\Page` has `items()`, `hasNext()`, `metadata()`, `navigation()`, and `next()`, the `Cursor\Pagination` of the
 next page or `null`.
@@ -776,6 +779,9 @@ has [allowDisjunction](#allowdisjunction).
 $filters->sql();        # ord.status = :filter_0
 $filters->parameters(); # ['filter_0' => 'paid']
 ```
+
+Raises `FilterValueCountIsInvalid` when a `Comparison` that your code created does not have one value and its operator is
+neither `IN` nor `NOT_IN`. A [custom operator](#custom-operators) receives any number of values.
 
 #### SeekClause
 

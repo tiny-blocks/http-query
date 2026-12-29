@@ -24,10 +24,10 @@ final readonly class Query
     ) {
     }
 
-    public static function from(Schema $schema, ServerRequestInterface $request): Query
+    public static function from(Schema $schema, ServerRequestInterface $request, PagePosition $position): Query
     {
         $parameters = QueryParameters::from(request: $request);
-        $page = PageParameters::from(page: $parameters->get(key: 'page'));
+        $page = PageParameters::from(page: $parameters->get(key: 'page'), position: $position);
         $expression = RawParameter::from(attribute: $parameters->get(key: 'filter'));
         $filter = SubmittedFilter::from(parameter: $expression)->toFilter();
         $submittedSort = SubmittedSort::from(

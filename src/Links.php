@@ -43,7 +43,7 @@ final readonly class Links
      * @param Navigation $navigation The navigation the result exposes.
      * @param PreservedParameters|null $preserved The query parameters preserved in every URI, or null for none.
      * @return Links The navigation for the result.
-     * @throws CursorIsNotEncodable If an ordering key value of a cursor pagination cannot be written as JSON.
+     * @throws CursorIsNotEncodable If a key of a cursor cannot be written as a single JSON value.
      */
     public static function from(
         Pagination $self,

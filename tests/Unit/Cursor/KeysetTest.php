@@ -18,6 +18,7 @@ use TinyBlocks\HttpQuery\Cursor\Pagination;
 use TinyBlocks\HttpQuery\Cursor\Token;
 use TinyBlocks\HttpQuery\Direction;
 use TinyBlocks\HttpQuery\Exceptions\CursorIsInvalid;
+use TinyBlocks\HttpQuery\Exceptions\CursorKeyIsMissing;
 use TinyBlocks\HttpQuery\Internal\Cursor\SortKeys;
 use TinyBlocks\HttpQuery\Order;
 use TinyBlocks\HttpQuery\Schema;
@@ -153,6 +154,26 @@ final class KeysetTest extends TestCase
         self::assertSame($orders->orderedIds(sort: $sort), $ids);
     }
 
+    #[DataProvider('rowsWithoutASortField')]
+    public function testPageWhenARowHasNoFieldOfTheSortThenItIsRefused(string $sort, array $rows, string $field): void
+    {
+        /** @Given a keyset view of one row for each page */
+        $keyset = Criteria::fromQuery(
+            schema: $this->schema,
+            request: Query::from(parameters: ['sort' => $sort, 'page' => ['size' => '1']])
+        )->keyset();
+
+        /** @Then the missing field is named, as a mistake of the endpoint */
+        $this->expectException(CursorKeyIsMissing::class);
+        $this->expectExceptionCode(0);
+        $this->expectExceptionMessage(
+            sprintf('Sort field <%s> is missing in the row, so the query must select it.', $field)
+        );
+
+        /** @When building a page that has a next one */
+        $keyset->page(items: $rows);
+    }
+
     public function testPageWhenRowsAreObjectsThenEveryColumnIsWritten(): void
     {
         /** @Given payments read from the database as objects, the last one with a column that is null */
@@ -191,6 +212,21 @@ final class KeysetTest extends TestCase
 
         /** @Then every sort field is present with a null value */
         self::assertSame(['created_at' => null, 'id' => null], $cursor);
+    }
+
+    public function testPageWhenAFieldOfTheSortIsNullThenTheCursorCarriesIt(): void
+    {
+        /** @Given a keyset view ordered by a field that can be null */
+        $keyset = Criteria::fromQuery(
+            schema: $this->schema,
+            request: Query::from(parameters: ['sort' => 'created_at,id', 'page' => ['size' => '1']])
+        )->keyset();
+
+        /** @When building the page from a row whose field is null */
+        $page = $keyset->page(items: [['id' => 1, 'created_at' => null], ['id' => 2, 'created_at' => null]]);
+
+        /** @Then the next cursor carries the null */
+        self::assertSame([null, 1], $page->next()?->cursor()->toArray());
     }
 
     public function testPageWhenNoKeysOfGivenThenDerivesKeysFromTheSortFields(): void
@@ -250,6 +286,21 @@ final class KeysetTest extends TestCase
 
         /** @When the criteria is parsed from the request */
         Criteria::fromQuery(schema: $this->schema, request: $request);
+    }
+
+    public function testPageWhenThereIsNoNextPageThenTheFieldsOfTheSortAreNotRead(): void
+    {
+        /** @Given a keyset view ordered by a field */
+        $keyset = Criteria::fromQuery(
+            schema: $this->schema,
+            request: Query::from(parameters: ['sort' => 'created_at', 'page' => ['size' => '1']])
+        )->keyset();
+
+        /** @When building the last page from a row without that field */
+        $page = $keyset->page(items: [['id' => 1]]);
+
+        /** @Then there is no next cursor to build */
+        self::assertFalse($page->hasNext());
     }
 
     public function testCriteriaWhenDecodedCountMismatchesThenThrowsCursorIsInvalid(): void
@@ -337,6 +388,18 @@ final class KeysetTest extends TestCase
                 'sort'   => 'created_at,id',
                 'orders' => $withWholeSeconds
             ]
+        ];
+    }
+
+    public static function rowsWithoutASortField(): array
+    {
+        return [
+            'Another name' => [
+                'sort'  => 'created_at,id',
+                'rows'  => [['id' => 1, 'createdAt' => '2026-01-01'], ['id' => 2, 'createdAt' => '2026-01-02']],
+                'field' => 'created_at'
+            ],
+            'Not selected' => ['sort' => 'name,id', 'rows' => [['name' => 'Ana'], ['name' => 'Bia']], 'field' => 'id']
         ];
     }
 }

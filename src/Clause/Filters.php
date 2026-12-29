@@ -6,6 +6,7 @@ namespace TinyBlocks\HttpQuery\Clause;
 
 use TinyBlocks\HttpQuery\Comparison;
 use TinyBlocks\HttpQuery\Exceptions\FilterColumnNotMapped;
+use TinyBlocks\HttpQuery\Exceptions\FilterValueCountIsInvalid;
 use TinyBlocks\HttpQuery\Filter;
 use TinyBlocks\HttpQuery\Internal\FilterRenderer;
 use TinyBlocks\HttpQuery\LogicalOperator;
@@ -30,6 +31,7 @@ final readonly class Filters implements SqlClause
      * @param OperatorRenderer ...$renderers The custom renderers consulted before the built-in rendering.
      * @return Filters The predicate joining every comparison with AND.
      * @throws FilterColumnNotMapped When a comparison targets a field absent from the columns.
+     * @throws FilterValueCountIsInvalid When a comparison other than IN and NOT_IN does not have one value.
      */
     public static function from(FilterColumns $columns, array $comparisons, OperatorRenderer ...$renderers): Filters
     {
@@ -52,6 +54,7 @@ final readonly class Filters implements SqlClause
      * @param OperatorRenderer ...$renderers The custom renderers consulted before the built-in rendering.
      * @return Filters The predicate rendered from the tree.
      * @throws FilterColumnNotMapped When a comparison targets a field absent from the columns.
+     * @throws FilterValueCountIsInvalid When a comparison other than IN and NOT_IN does not have one value.
      */
     public static function fromTree(Filter $filter, FilterColumns $columns, OperatorRenderer ...$renderers): Filters
     {
