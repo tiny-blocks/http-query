@@ -91,7 +91,7 @@ final readonly class ChangeFeed
      *
      * <p>The keys are the moment of the change and the identifier, in this order. Those of a row are kept as
      * the extractor returns them, and the overlap start is written as <code>Y-m-d H:i:s.u</code> in UTC. So the
-     * database must store the moment in UTC and the session that reads the feed must be in UTC, because
+     * database must store the moment in UTC, and the session that reads the feed must be in UTC, because
      * PostgreSQL <code>timestamptz</code> and MySQL <code>TIMESTAMP</code> are read in the timezone of the
      * session.</p>
      *

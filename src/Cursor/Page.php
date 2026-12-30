@@ -45,7 +45,7 @@ final readonly class Page
      * Creates a Page from the sort, the items, the filter, the key extractor, and the pagination.
      *
      * <p>The consumer fetches one element beyond the page size via keyset. The extra element is
-     * trimmed and its presence is read as the next-page hint. The next cursor anchors on the last
+     * trimmed, and its presence is read as the next-page hint. The next cursor anchors on the last
      * retained element.</p>
      *
      * @template TElement
