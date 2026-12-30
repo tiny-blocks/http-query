@@ -672,7 +672,7 @@ final class FiltersTest extends TestCase
                 ->plain(field: 'total', column: 'pay.total')
         );
 
-        /** @Then each group is parenthesized and the placeholder offsets are threaded across the tree */
+        /** @Then each group is parenthesized, and the placeholder offsets are threaded across the tree */
         self::assertSame(
             '(pay.status = :filter_0 AND (pay.total >= :filter_1 OR pay.total >= :filter_2))',
             $filters->sql()

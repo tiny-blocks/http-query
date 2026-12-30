@@ -187,7 +187,7 @@ final class PageTest extends TestCase
         /** @When metadata reusing a pagination key is supplied */
         $counted = $page->withMetadata(metadata: ['per_page' => 99]);
 
-        /** @Then the pagination entry stands and the supplied value never shadows it */
+        /** @Then the pagination entry stands, and the supplied value never shadows it */
         self::assertSame(['per_page' => 2, 'has_next' => false], $counted->metadata());
     }
 
@@ -361,7 +361,7 @@ final class PageTest extends TestCase
             filter: $this->filter,
             keysOf: static fn(array $row): array => [$row['id']],
             pagination: Pagination::from(cursor: Token::from(token: $token), perPage: 2)
-        )->map(transformation: static fn(array $row): int => (int)$row['id']);
+        )->map(transformation: static fn(array $row): int => $row['id']);
 
         /** @When rendering the mapped cursor page as a JSON:API response over the orders base URI */
         $response = $page->toResponse(baseUri: '/v1/orders');
