@@ -32,7 +32,7 @@ final readonly class PageEnd
         foreach ($items as $row) {
             $position++;
 
-            if ($position === $limit->value()) {
+            if ($limit->isReachedBy(count: $position)) {
                 break;
             }
         }
@@ -42,7 +42,7 @@ final readonly class PageEnd
 
     public function isFull(): bool
     {
-        return $this->position === $this->limit->value();
+        return $this->limit->isReachedBy(count: $this->position);
     }
 
     public function isEmpty(): bool

@@ -15,7 +15,7 @@ use TinyBlocks\Http\Code;
  *
  * The code is 400 when the request carries the page number, and 0 when the server code sets it.
  */
-final class PageNumberOutOfRange extends InvalidArgumentException implements HttpQueryException
+final class PageNumberOutOfRange extends InvalidArgumentException implements HttpQueryFailure
 {
     private const string MALFORMED = 'Page number must be an integer.';
     private const string ABOVE_MAXIMUM = 'Page number <%d> must be less than or equal to %d.';

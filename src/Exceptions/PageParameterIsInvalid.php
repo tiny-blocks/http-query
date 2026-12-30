@@ -13,7 +13,7 @@ use TinyBlocks\Http\Code;
  * The page is requested through page[size], page[number], and page[cursor]. A plain page=3 or a list page[]=3
  * names none of them, and is rejected instead of being ignored.
  */
-final class PageParameterIsInvalid extends InvalidArgumentException implements HttpQueryException
+final class PageParameterIsInvalid extends InvalidArgumentException implements HttpQueryFailure
 {
     private const string REASON = 'Page must be given as page[size], page[number], or page[cursor].';
 

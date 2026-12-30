@@ -12,7 +12,7 @@ use InvalidArgumentException;
  * The offset is zero-based, so it must be greater than or equal to 0. The one-based page number
  * derived from it must also fit in an integer, so it must be less than the largest integer.
  */
-final class OffsetOutOfRange extends InvalidArgumentException implements HttpQueryException
+final class OffsetOutOfRange extends InvalidArgumentException implements HttpQueryFailure
 {
     private const string ABOVE_MAXIMUM = 'Offset <%d> must be less than or equal to %d.';
     private const string BELOW_MINIMUM = 'Offset <%d> must be greater than or equal to 0.';

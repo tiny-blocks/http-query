@@ -22,6 +22,20 @@ final class DirectionTest extends TestCase
         self::assertSame($direction, $actual);
     }
 
+    #[DataProvider('ascendingCases')]
+    public function testIsAscendingWhenCaseGivenThenOnlyAscendingIs(
+        bool $expected,
+        Direction $direction
+    ): void {
+        /** @Given a sort direction */
+
+        /** @When asking whether the lowest value comes first */
+        $actual = $direction->isAscending();
+
+        /** @Then only the ascending direction answers yes */
+        self::assertSame($expected, $actual);
+    }
+
     #[DataProvider('directionCases')]
     public function testValueWhenCaseGivenThenExposesCanonicalToken(string $token, Direction $direction): void
     {
@@ -81,6 +95,14 @@ final class DirectionTest extends TestCase
         return [
             'ASCENDING'  => ['direction' => Direction::ASCENDING, 'prefix' => ''],
             'DESCENDING' => ['direction' => Direction::DESCENDING, 'prefix' => '-']
+        ];
+    }
+
+    public static function ascendingCases(): array
+    {
+        return [
+            'ASCENDING'  => ['direction' => Direction::ASCENDING, 'expected' => true],
+            'DESCENDING' => ['direction' => Direction::DESCENDING, 'expected' => false]
         ];
     }
 

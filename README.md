@@ -198,15 +198,15 @@ Each call raises `PageSizeOutOfRange` when the default is above the maximum, so 
 
 #### Answering an invalid request
 
-Every exception of the library implements `HttpQueryException`. Its code is `400` when the request is at fault, and
+Every exception of the library implements `HttpQueryFailure`. Its code is `400` when the request is at fault, and
 `0` when the code of the endpoint is, such as a field without a column. A handler that uses the code of an exception as
 the response status already answers with the right one. The message, such as `Sort field <name> is not allowed.`, tells
 the client what to fix. This rule of
 [tiny-blocks/http-error-handler](https://github.com/tiny-blocks/http-error-handler) sends it in the response:
 
 ```php
-$rule = ExceptionMappingTable::create()->whenSubclassOf(baseException: HttpQueryException::class);
-$table = $rule->resolvesWith(resolver: static fn(HttpQueryException $error): MappedError => $error->getCode() === 0
+$rule = ExceptionMappingTable::create()->whenSubclassOf(baseException: HttpQueryFailure::class);
+$table = $rule->resolvesWith(resolver: static fn(HttpQueryFailure $error): MappedError => $error->getCode() === 0
     ? throw $error : new MappedError(code: 'INVALID_QUERY', status: $error->getCode(), message: $error->getMessage()));
 ```
 

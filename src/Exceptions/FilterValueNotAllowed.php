@@ -15,7 +15,7 @@ use TinyBlocks\HttpQuery\ValueKind;
  * does not match the value kind the field expects. The message names the field and the kind, never the
  * value, since a compared value may hold personal data.
  */
-final class FilterValueNotAllowed extends InvalidArgumentException implements HttpQueryException
+final class FilterValueNotAllowed extends InvalidArgumentException implements HttpQueryFailure
 {
     private const string KIND_MISMATCH = 'Value does not match the %s kind for filter field <%s>.';
     private const string NOT_PERMITTED = 'Value is not permitted for filter field <%s>.';

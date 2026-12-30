@@ -11,7 +11,7 @@ use InvalidArgumentException;
  *
  * The maximum must be greater than or equal to 0, where 0 refuses every client sort.
  */
-final class SortFieldLimitIsNegative extends InvalidArgumentException implements HttpQueryException
+final class SortFieldLimitIsNegative extends InvalidArgumentException implements HttpQueryFailure
 {
     private const string REASON_TEMPLATE = 'Maximum of sort fields <%d> must be greater than or equal to 0.';
 

@@ -22,6 +22,20 @@ final class LogicalOperatorTest extends TestCase
         self::assertSame($operator, $actual);
     }
 
+    #[DataProvider('conjunctionCases')]
+    public function testIsConjunctionWhenCaseGivenThenOnlyAndIs(
+        bool $expected,
+        LogicalOperator $operator
+    ): void {
+        /** @Given a logical connective */
+
+        /** @When asking whether all the children of a group must hold */
+        $actual = $operator->isConjunction();
+
+        /** @Then only the AND connective answers yes */
+        self::assertSame($expected, $actual);
+    }
+
     #[DataProvider('logicalOperatorCases')]
     public function testValueWhenCaseGivenThenExposesCanonicalToken(string $token, LogicalOperator $operator): void
     {
@@ -94,6 +108,14 @@ final class LogicalOperatorTest extends TestCase
         return [
             'OR'  => ['operator' => LogicalOperator::OR, 'keyword' => 'OR'],
             'AND' => ['operator' => LogicalOperator::AND, 'keyword' => 'AND']
+        ];
+    }
+
+    public static function conjunctionCases(): array
+    {
+        return [
+            'OR'  => ['operator' => LogicalOperator::OR, 'expected' => false],
+            'AND' => ['operator' => LogicalOperator::AND, 'expected' => true]
         ];
     }
 

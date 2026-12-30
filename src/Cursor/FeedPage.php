@@ -95,7 +95,7 @@ final readonly class FeedPage
      */
     public function hasNext(): bool
     {
-        return $this->items->count() >= $this->limit->value();
+        return $this->limit->isReachedBy(count: $this->items->count());
     }
 
     /**

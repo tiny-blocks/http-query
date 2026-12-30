@@ -14,7 +14,7 @@ use TinyBlocks\Http\Code;
  * another group, cannot be flattened into that shape and is rejected. The message never carries the
  * expression, since its compared values may hold personal data.
  */
-final class FilterShapeNotSupported extends InvalidArgumentException implements HttpQueryException
+final class FilterShapeNotSupported extends InvalidArgumentException implements HttpQueryFailure
 {
     private const string REASON = 'Filter shape is not supported.';
 

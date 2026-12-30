@@ -14,7 +14,7 @@ use TinyBlocks\Http\Code;
  * member, such as page[limit], is rejected instead of being ignored, since the client would receive another page
  * than the one it asked for. The message never carries the member of the request.
  */
-final class PageMemberNotAllowed extends InvalidArgumentException implements HttpQueryException
+final class PageMemberNotAllowed extends InvalidArgumentException implements HttpQueryFailure
 {
     private const string REASON_TEMPLATE = 'Page accepts only page[size] and page[%s].';
 

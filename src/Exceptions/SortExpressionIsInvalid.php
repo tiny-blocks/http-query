@@ -16,7 +16,7 @@ use TinyBlocks\Http\Code;
  *
  * The code is 400 when the request carries the expression, and 0 when the server code sets it.
  */
-final class SortExpressionIsInvalid extends InvalidArgumentException implements HttpQueryException
+final class SortExpressionIsInvalid extends InvalidArgumentException implements HttpQueryFailure
 {
     private const string MALFORMED = 'Sort must be a single comma-separated expression.';
     private const string NOT_PARSABLE = 'Sort expression <%s> is invalid and could not be parsed.';

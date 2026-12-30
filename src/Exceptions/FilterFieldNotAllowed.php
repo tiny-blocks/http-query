@@ -13,7 +13,7 @@ use TinyBlocks\Http\Code;
  * The consumer declares the filterable fields on the schema. A comparison whose field was never
  * allowed cannot be applied to the store and is rejected.
  */
-final class FilterFieldNotAllowed extends InvalidArgumentException implements HttpQueryException
+final class FilterFieldNotAllowed extends InvalidArgumentException implements HttpQueryFailure
 {
     private const string REASON_TEMPLATE = 'Filter field <%s> is not allowed.';
 

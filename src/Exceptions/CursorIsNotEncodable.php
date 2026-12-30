@@ -15,7 +15,7 @@ use LogicException;
  * DateTimeImmutable, are refused too, as is a text with a null byte. The endpoint chose the value, so the code
  * is 0. The message never carries the value, since an ordering key may hold personal data.
  */
-final class CursorIsNotEncodable extends LogicException implements HttpQueryException
+final class CursorIsNotEncodable extends LogicException implements HttpQueryFailure
 {
     private const string NULL_BYTE = 'Cursor key value has a null byte, which the cursor refuses when it is read back.';
     private const string NOT_SINGLE = 'Cursor key value of type <%s> is not written as a single value.';

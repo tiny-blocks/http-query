@@ -14,7 +14,7 @@ use TinyBlocks\HttpQuery\Operator;
  * with a list after such an operator is refused while it is read. So the code is 0. A custom renderer of the
  * operator receives every value, and decides by itself.
  */
-final class FilterValueCountIsInvalid extends LogicException implements HttpQueryException
+final class FilterValueCountIsInvalid extends LogicException implements HttpQueryFailure
 {
     private const string REASON_TEMPLATE = 'Operator <%s> takes one value for filter field <%s>, but <%d> were given.';
 

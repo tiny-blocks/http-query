@@ -8,7 +8,6 @@ use TinyBlocks\HttpQuery\Comparison;
 use TinyBlocks\HttpQuery\Exceptions\FilterShapeNotSupported;
 use TinyBlocks\HttpQuery\Filter;
 use TinyBlocks\HttpQuery\Group;
-use TinyBlocks\HttpQuery\LogicalOperator;
 
 enum FilterShape: string
 {
@@ -24,7 +23,7 @@ enum FilterShape: string
         $children = $filter->filters();
         $isAccepted = match ($this) {
             FilterShape::TREE        => true,
-            FilterShape::CONJUNCTION => $filter->operator() === LogicalOperator::AND
+            FilterShape::CONJUNCTION => $filter->operator()->isConjunction()
                 && array_all($children, static fn(Filter $child): bool => $child instanceof Comparison)
         };
 

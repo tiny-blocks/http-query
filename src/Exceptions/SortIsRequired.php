@@ -13,7 +13,7 @@ use InvalidArgumentException;
  * must declare a default sort or a tie-breaker, or the client must sort, otherwise the keyset
  * cannot anchor a page.
  */
-final class SortIsRequired extends InvalidArgumentException implements HttpQueryException
+final class SortIsRequired extends InvalidArgumentException implements HttpQueryFailure
 {
     private const string REASON = 'A keyset requires a deterministic order, but the effective sort is empty.';
 
