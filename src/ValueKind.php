@@ -51,4 +51,24 @@ enum ValueKind: string
             ValueKind::DATETIME => Iso8601::isValid(value: $value)
         };
     }
+
+    /**
+     * Tells whether this kind holds a truth value.
+     *
+     * @return bool True for the BOOLEAN kind.
+     */
+    public function isBoolean(): bool
+    {
+        return $this === ValueKind::BOOLEAN;
+    }
+
+    /**
+     * Tells whether this kind holds a number that may have a fraction.
+     *
+     * @return bool True for the DECIMAL kind.
+     */
+    public function isDecimal(): bool
+    {
+        return $this === ValueKind::DECIMAL;
+    }
 }

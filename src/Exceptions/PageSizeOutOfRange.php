@@ -15,7 +15,7 @@ use TinyBlocks\Http\Code;
  *
  * The code is 400 when the request carries the page size, and 0 when the server code sets it.
  */
-final class PageSizeOutOfRange extends InvalidArgumentException implements HttpQueryException
+final class PageSizeOutOfRange extends InvalidArgumentException implements HttpQueryFailure
 {
     private const string MALFORMED = 'Page size must be an integer.';
     private const string ABOVE_MAXIMUM = 'Page size <%d> must be less than or equal to %d.';

@@ -14,7 +14,7 @@ use TinyBlocks\HttpQuery\Operator;
  * The consumer declares the operators each field accepts on the schema. A comparison whose
  * operator falls outside that set is rejected.
  */
-final class FilterOperatorNotAllowed extends InvalidArgumentException implements HttpQueryException
+final class FilterOperatorNotAllowed extends InvalidArgumentException implements HttpQueryFailure
 {
     private const string REASON_TEMPLATE = 'Operator <%s> is not allowed for filter field <%s>.';
 

@@ -26,6 +26,34 @@ final class ValueKindTest extends TestCase
         self::assertTrue($matches);
     }
 
+    #[DataProvider('booleanKinds')]
+    public function testIsBooleanWhenKindGivenThenOnlyBooleanIs(
+        bool $expected,
+        ValueKind $kind
+    ): void {
+        /** @Given a value kind */
+
+        /** @When asking whether it holds a truth value */
+        $actual = $kind->isBoolean();
+
+        /** @Then only the boolean kind answers yes */
+        self::assertSame($expected, $actual);
+    }
+
+    #[DataProvider('decimalKinds')]
+    public function testIsDecimalWhenKindGivenThenOnlyDecimalIs(
+        bool $expected,
+        ValueKind $kind
+    ): void {
+        /** @Given a value kind */
+
+        /** @When asking whether it holds a number that may have a fraction */
+        $actual = $kind->isDecimal();
+
+        /** @Then only the decimal kind answers yes */
+        self::assertSame($expected, $actual);
+    }
+
     #[DataProvider('mismatchingValues')]
     public function testMatchesWhenValueBreaksTheKindThenIsFalse(ValueKind $kind, string $value): void
     {
@@ -60,6 +88,30 @@ final class ValueKindTest extends TestCase
 
         /** @Then the static-only decimal integer validator is instantiated */
         self::assertInstanceOf(DecimalInteger::class, $validator);
+    }
+
+    public static function booleanKinds(): array
+    {
+        return [
+            'UUID'     => ['kind' => ValueKind::UUID, 'expected' => false],
+            'STRING'   => ['kind' => ValueKind::STRING, 'expected' => false],
+            'BOOLEAN'  => ['kind' => ValueKind::BOOLEAN, 'expected' => true],
+            'DECIMAL'  => ['kind' => ValueKind::DECIMAL, 'expected' => false],
+            'INTEGER'  => ['kind' => ValueKind::INTEGER, 'expected' => false],
+            'DATETIME' => ['kind' => ValueKind::DATETIME, 'expected' => false]
+        ];
+    }
+
+    public static function decimalKinds(): array
+    {
+        return [
+            'UUID'     => ['kind' => ValueKind::UUID, 'expected' => false],
+            'STRING'   => ['kind' => ValueKind::STRING, 'expected' => false],
+            'BOOLEAN'  => ['kind' => ValueKind::BOOLEAN, 'expected' => false],
+            'DECIMAL'  => ['kind' => ValueKind::DECIMAL, 'expected' => true],
+            'INTEGER'  => ['kind' => ValueKind::INTEGER, 'expected' => false],
+            'DATETIME' => ['kind' => ValueKind::DATETIME, 'expected' => false]
+        ];
     }
 
     public static function matchingValues(): array

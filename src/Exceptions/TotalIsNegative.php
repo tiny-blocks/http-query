@@ -11,7 +11,7 @@ use InvalidArgumentException;
  *
  * The total counts the elements across every page, so it must be greater than or equal to 0.
  */
-final class TotalIsNegative extends InvalidArgumentException implements HttpQueryException
+final class TotalIsNegative extends InvalidArgumentException implements HttpQueryFailure
 {
     private const string REASON_TEMPLATE = 'Total <%d> must be greater than or equal to 0.';
 

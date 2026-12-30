@@ -19,7 +19,7 @@ use TinyBlocks\HttpQuery\ValueKind;
  * the message. A token issued for one sort is rejected under another one. The message never carries the
  * token, since its decoded ordering keys may hold personal data.
  */
-final class CursorIsInvalid extends InvalidArgumentException implements HttpQueryException
+final class CursorIsInvalid extends InvalidArgumentException implements HttpQueryFailure
 {
     private const string KIND_MISMATCH = 'Cursor token does not match the %s kind for cursor key <%s>.';
     private const string NOT_DECODABLE = 'Cursor token is invalid and could not be decoded.';

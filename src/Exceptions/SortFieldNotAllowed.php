@@ -13,7 +13,7 @@ use TinyBlocks\Http\Code;
  * The consumer declares the sortable fields on the schema. When the schema declares none, any
  * client-provided sort is rejected, and an order by an undeclared field is likewise rejected.
  */
-final class SortFieldNotAllowed extends InvalidArgumentException implements HttpQueryException
+final class SortFieldNotAllowed extends InvalidArgumentException implements HttpQueryFailure
 {
     private const string REASON_TEMPLATE = 'Sort field <%s> is not allowed.';
 

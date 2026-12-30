@@ -15,7 +15,7 @@ use TinyBlocks\Http\Code;
  * raised for a text that is not valid UTF-8 or that has a NUL character. The message never carries the
  * expression, since its compared values may hold personal data.
  */
-final class FilterExpressionIsInvalid extends InvalidArgumentException implements HttpQueryException
+final class FilterExpressionIsInvalid extends InvalidArgumentException implements HttpQueryFailure
 {
     private const string REASON = 'Filter expression is invalid and could not be parsed.';
 

@@ -25,4 +25,9 @@ final readonly class Limit
     {
         return $this->value;
     }
+
+    public function isReachedBy(int $count): bool
+    {
+        return $count >= $this->value;
+    }
 }

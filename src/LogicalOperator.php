@@ -31,6 +31,16 @@ enum LogicalOperator: string
     }
 
     /**
+     * Tells whether a group under this connective holds only when all of its children hold.
+     *
+     * @return bool True for the AND connective.
+     */
+    public function isConjunction(): bool
+    {
+        return $this === LogicalOperator::AND;
+    }
+
+    /**
      * Tells whether this connective binds tighter than the given one.
      *
      * @param LogicalOperator $other The connective to compare against.

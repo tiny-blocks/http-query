@@ -28,8 +28,8 @@ final readonly class CursorValue
     {
         if (!is_string($this->value) && !is_int($this->value)) {
             return match (true) {
-                is_bool($this->value)  => $kind === ValueKind::BOOLEAN,
-                is_float($this->value) => $kind === ValueKind::DECIMAL && is_finite($this->value),
+                is_bool($this->value)  => $kind->isBoolean(),
+                is_float($this->value) => $kind->isDecimal() && is_finite($this->value),
                 default                => is_null($this->value)
             };
         }

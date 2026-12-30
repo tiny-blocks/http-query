@@ -14,8 +14,8 @@ enum NullOrder: string
     public function comesFirst(Direction $direction): bool
     {
         return match ($this) {
-            NullOrder::LOWEST  => $direction === Direction::ASCENDING,
-            NullOrder::HIGHEST => $direction === Direction::DESCENDING
+            NullOrder::LOWEST  => $direction->isAscending(),
+            NullOrder::HIGHEST => !$direction->isAscending()
         };
     }
 }

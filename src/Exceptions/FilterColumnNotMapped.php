@@ -12,7 +12,7 @@ use LogicException;
  * The consumer maps each filterable field to a column before assembling the predicate. A
  * comparison whose field has no column mapping cannot be rendered, and signals the missing mapping.
  */
-final class FilterColumnNotMapped extends LogicException implements HttpQueryException
+final class FilterColumnNotMapped extends LogicException implements HttpQueryFailure
 {
     private const string REASON_TEMPLATE = 'Filter field <%s> has no column mapping.';
 

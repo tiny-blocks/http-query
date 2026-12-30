@@ -16,7 +16,7 @@ use TinyBlocks\Http\Code;
  *
  * The code is 400 when the request carries the malformed value, and 0 when the server code sets it.
  */
-final class PreservedParameterIsInvalid extends InvalidArgumentException implements HttpQueryException
+final class PreservedParameterIsInvalid extends InvalidArgumentException implements HttpQueryFailure
 {
     private const string NAME_NOT_ALLOWED = 'Preserved parameter name <%s> is empty, bracketed, or reserved.';
     private const string VALUE_NOT_ALLOWED = 'Preserved parameter <%s> must be a string or a nested array of strings.';

@@ -39,6 +39,16 @@ enum Direction: string
     }
 
     /**
+     * Tells whether the lowest value comes first in this direction.
+     *
+     * @return bool True when ascending.
+     */
+    public function isAscending(): bool
+    {
+        return $this === Direction::ASCENDING;
+    }
+
+    /**
      * Returns the strict comparison operator that seeks past the cursor in this direction.
      *
      * @return string A greater-than sign when ascending, a less-than sign when descending.

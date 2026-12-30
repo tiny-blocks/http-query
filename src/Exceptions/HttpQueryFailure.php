@@ -13,6 +13,6 @@ use Throwable;
  * rendering, regardless of whether it stems from a filter expression, a sort expression, a
  * pagination invariant, or a cursor token.
  */
-interface HttpQueryException extends Throwable
+interface HttpQueryFailure extends Throwable
 {
 }

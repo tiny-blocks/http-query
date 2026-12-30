@@ -12,7 +12,7 @@ use LogicException;
  * The next cursor is read from the last row of the page, and without one of its values the next page would repeat
  * or lose rows. The query of the endpoint chose the fields of the row, so the code is 0.
  */
-final class CursorKeyIsMissing extends LogicException implements HttpQueryException
+final class CursorKeyIsMissing extends LogicException implements HttpQueryFailure
 {
     private const string REASON_TEMPLATE = 'Sort field <%s> is missing in the row, so the query must select it.';
 
