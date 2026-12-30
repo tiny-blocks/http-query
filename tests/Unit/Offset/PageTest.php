@@ -290,7 +290,7 @@ final class PageTest extends TestCase
         /** @When metadata reusing a pagination key is supplied */
         $counted = $page->withMetadata(metadata: ['total' => 99]);
 
-        /** @Then the pagination entry stands and the supplied value never shadows it */
+        /** @Then the pagination entry stands, and the supplied value never shadows it */
         self::assertSame([
             'total'        => 2,
             'per_page'     => 20,

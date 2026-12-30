@@ -102,7 +102,7 @@ final class DisjunctionTest extends TestCase
         /** @When building the offset criteria */
         $criteria = OffsetCriteria::fromQuery(schema: $schema, request: $query);
 
-        /** @Then the filter tree is the OR group and the comparisons carry every validated leaf */
+        /** @Then the filter tree is the OR group, and the comparisons carry every validated leaf */
         self::assertEquals(
             Group::of(
                 filters: [

@@ -333,6 +333,21 @@ final class TokenTest extends TestCase
         self::assertSame($keys, $actual);
     }
 
+    public function testToStringWhenKeyHasANullByteThenThrowsCursorIsNotEncodable(): void
+    {
+        /** @Given a token backed by a text with a null byte */
+        $token = Token::fromKeys(keys: ["a\0b"]);
+
+        /** @Then an exception telling that the cursor could not be read back is raised */
+        $this->expectException(CursorIsNotEncodable::class);
+        $this->expectExceptionMessage(
+            'Cursor key value has a null byte, which the cursor refuses when it is read back.'
+        );
+
+        /** @When reading the text of the token */
+        $token->toString();
+    }
+
     #[DataProvider('tokensOutsideTheAlphabet')]
     public function testToArrayWhenTokenLeavesTheAlphabetThenThrowsCursorIsInvalid(string $token): void
     {
@@ -359,21 +374,6 @@ final class TokenTest extends TestCase
 
         /** @Then it yields the original key values */
         self::assertSame(['2024-01-01', 42], $keys);
-    }
-
-    public function testToStringWhenKeyHasANullByteThenThrowsCursorIsNotEncodable(): void
-    {
-        /** @Given a token backed by a text with a null byte */
-        $token = Token::fromKeys(keys: ["a\0b"]);
-
-        /** @Then an exception telling that the cursor could not be read back is raised */
-        $this->expectException(CursorIsNotEncodable::class);
-        $this->expectExceptionMessage(
-            'Cursor key value has a null byte, which the cursor refuses when it is read back.'
-        );
-
-        /** @When reading the text of the token */
-        $token->toString();
     }
 
     #[DataProvider('unencodableKeys')]

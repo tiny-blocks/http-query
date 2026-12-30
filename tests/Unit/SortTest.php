@@ -96,7 +96,7 @@ final class SortTest extends TestCase
         /** @When rendering it back to a sort expression */
         $expression = $sort->toExpression();
 
-        /** @Then the descending field carries a leading minus and the ascending field does not */
+        /** @Then the descending field carries a leading minus, and the ascending field does not */
         self::assertSame('-created_at,id', $expression);
     }
 
