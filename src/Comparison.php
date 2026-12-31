@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyBlocks\HttpQuery;
 
+use TinyBlocks\HttpQuery\Exceptions\FilterValueCountIsInvalid;
 use TinyBlocks\HttpQuery\Internal\Rsql\RenderedComparison;
 
 /**
@@ -78,10 +79,15 @@ final readonly class Comparison implements Filter
      * Returns the first compared value.
      *
      * @return string The first of the values compared against the field.
+     * @throws FilterValueCountIsInvalid If the comparison has no value.
      */
     public function firstValue(): string
     {
-        return $this->values[0];
+        return ($this->values[0] ?? throw FilterValueCountIsInvalid::from(
+            count: 0,
+            field: $this->field,
+            operator: $this->operator
+        ));
     }
 
     /**

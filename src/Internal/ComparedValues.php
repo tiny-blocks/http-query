@@ -26,9 +26,6 @@ final readonly class ComparedValues
         return new ComparedValues(comparison: $comparison);
     }
 
-    /**
-     * @return list<string>
-     */
     public function toArray(): array
     {
         return $this->comparison->hasOperator(operator: Operator::STARTS_WITH)

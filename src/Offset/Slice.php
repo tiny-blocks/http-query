@@ -25,9 +25,6 @@ use TinyBlocks\Mapper\Exceptions\UnmappableSource;
  */
 final readonly class Slice
 {
-    /**
-     * @param Collection<TValue> $items
-     */
     private function __construct(
         private Sort $sort,
         private Collection $items,

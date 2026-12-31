@@ -12,16 +12,12 @@ use TinyBlocks\HttpQuery\Comparison;
 
 final readonly class ComparisonRenderer
 {
-    /**
-     * @param Collection<OperatorRenderer> $renderers
-     */
     private function __construct(private FilterColumns $columns, private Collection $renderers)
     {
     }
 
     public static function from(FilterColumns $columns, OperatorRenderer ...$renderers): ComparisonRenderer
     {
-        /** @var Collection<OperatorRenderer> $operatorRenderers */
         $operatorRenderers = Collection::createFrom(elements: $renderers);
 
         return new ComparisonRenderer(columns: $columns, renderers: $operatorRenderers);

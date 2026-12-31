@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace TinyBlocks\HttpQuery;
 
 use TinyBlocks\HttpQuery\Exceptions\SortExpressionIsInvalid;
-use TinyBlocks\HttpQuery\Internal\SortToken;
+use TinyBlocks\HttpQuery\Internal\SortExpression;
 
 /**
  * Ordered set of sort fields parsed from a JSON:API-style sort expression.
@@ -15,7 +15,7 @@ use TinyBlocks\HttpQuery\Internal\SortToken;
  */
 final readonly class Sort
 {
-    private function __construct(private array $fields, private array $orders, private string $expression)
+    private function __construct(private SortExpression $expression)
     {
     }
 
@@ -31,19 +31,7 @@ final readonly class Sort
      */
     public static function fromExpression(string $expression): Sort
     {
-        $trimmed = trim($expression);
-
-        if ($trimmed === '') {
-            return new Sort(fields: [], orders: [], expression: '');
-        }
-
-        $orders = array_map(
-            static fn(string $token): Order => SortToken::from(token: $token, expression: $expression)->toOrder(),
-            explode(',', $trimmed)
-        );
-        $fields = array_map(static fn(Order $order): string => $order->field(), $orders);
-
-        return new Sort(fields: $fields, orders: $orders, expression: $trimmed);
+        return new Sort(expression: SortExpression::from(expression: $expression));
     }
 
     /**
@@ -53,7 +41,7 @@ final readonly class Sort
      */
     public function fields(): array
     {
-        return $this->fields;
+        return $this->expression->fields();
     }
 
     /**
@@ -63,7 +51,7 @@ final readonly class Sort
      */
     public function orders(): array
     {
-        return $this->orders;
+        return $this->expression->orders();
     }
 
     /**
@@ -73,7 +61,7 @@ final readonly class Sort
      */
     public function isEmpty(): bool
     {
-        return $this->orders === [];
+        return $this->expression->isEmpty();
     }
 
     /**
@@ -83,6 +71,6 @@ final readonly class Sort
      */
     public function toExpression(): string
     {
-        return $this->expression;
+        return $this->expression->toString();
     }
 }

@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Test\TinyBlocks\HttpQuery\Models\Query;
 use TinyBlocks\HttpQuery\Comparison;
+use TinyBlocks\HttpQuery\Exceptions\FilterValueCountIsInvalid;
 use TinyBlocks\HttpQuery\Offset\Criteria;
 use TinyBlocks\HttpQuery\Operator;
 use TinyBlocks\HttpQuery\Schema;
@@ -139,6 +140,19 @@ final class ComparisonTest extends TestCase
 
         /** @Then it is the same comparison */
         self::assertEquals([$comparison], $criteria->comparisons());
+    }
+
+    public function testFirstValueWhenThereIsNoneThenThrowsFilterValueCountIsInvalid(): void
+    {
+        /** @Given a comparison without values */
+        $comparison = Comparison::of(field: 'status', values: [], operator: Operator::IN);
+
+        /** @Then an exception that says how many values there are is raised */
+        $this->expectException(FilterValueCountIsInvalid::class);
+        $this->expectExceptionMessage('Operator <=in=> takes one value for filter field <status>, but <0> were given.');
+
+        /** @When asking for the first one */
+        $comparison->firstValue();
     }
 
     public static function comparedValues(): array

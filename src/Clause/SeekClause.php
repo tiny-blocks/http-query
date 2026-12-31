@@ -22,7 +22,7 @@ use TinyBlocks\HttpQuery\Internal\Clause\SeekPredicate;
  */
 final readonly class SeekClause implements SqlClause
 {
-    private function __construct(private string $sql, private array $parameters)
+    private function __construct(private Fragment $fragment)
     {
     }
 
@@ -48,7 +48,7 @@ final readonly class SeekClause implements SqlClause
             nullOrder: NullOrder::LOWEST
         )->toFragment();
 
-        return new SeekClause(sql: $fragment->sql(), parameters: $fragment->parameters());
+        return new SeekClause(fragment: $fragment);
     }
 
     /**
@@ -71,7 +71,7 @@ final readonly class SeekClause implements SqlClause
             nullOrder: NullOrder::HIGHEST
         )->toFragment();
 
-        return new SeekClause(sql: $fragment->sql(), parameters: $fragment->parameters());
+        return new SeekClause(fragment: $fragment);
     }
 
     /**
@@ -81,12 +81,12 @@ final readonly class SeekClause implements SqlClause
      */
     public function sql(): string
     {
-        return $this->sql;
+        return $this->fragment->sql();
     }
 
     public function isEmpty(): bool
     {
-        return $this->sql === '';
+        return $this->fragment->isEmpty();
     }
 
     /**
@@ -96,6 +96,6 @@ final readonly class SeekClause implements SqlClause
      */
     public function parameters(): array
     {
-        return $this->parameters;
+        return $this->fragment->parameters();
     }
 }

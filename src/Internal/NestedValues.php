@@ -20,13 +20,8 @@ final readonly class NestedValues
 
     public function firstObject(): ?object
     {
-        return $this->firstObjectIn(values: $this->values);
-    }
-
-    private function firstObjectIn(array $values): ?object
-    {
-        foreach ($values as $value) {
-            $found = is_array($value) ? $this->firstObjectIn(values: $value) : $value;
+        foreach ($this->values as $value) {
+            $found = is_array($value) ? NestedValues::from(values: $value)->firstObject() : $value;
 
             if (is_object($found)) {
                 return $found;

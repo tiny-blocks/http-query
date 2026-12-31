@@ -16,7 +16,7 @@ use TinyBlocks\HttpQuery\LogicalOperator;
  */
 final readonly class Every implements SqlClause
 {
-    private function __construct(private string $sql, private array $parameters)
+    private function __construct(private Fragment $fragment)
     {
     }
 
@@ -28,26 +28,17 @@ final readonly class Every implements SqlClause
      */
     public static function of(SqlClause ...$clauses): Every
     {
-        $fragments = array_map(
-            static fn(SqlClause $clause): Fragment => Fragment::of(
-                sql: $clause->isEmpty() ? '' : $clause->sql(),
-                parameters: $clause->parameters()
-            ),
-            $clauses
-        );
-        $fragment = Fragments::createFrom(elements: $fragments)->joinedBy(operator: LogicalOperator::AND);
-
-        return new Every(sql: $fragment->sql(), parameters: $fragment->parameters());
+        return new Every(fragment: Fragments::fromClauses(...$clauses)->joinedBy(operator: LogicalOperator::AND));
     }
 
     public function sql(): string
     {
-        return $this->sql;
+        return $this->fragment->sql();
     }
 
     public function isEmpty(): bool
     {
-        return $this->sql === '';
+        return $this->fragment->isEmpty();
     }
 
     /**
@@ -59,7 +50,7 @@ final readonly class Every implements SqlClause
     {
         $template = $this->isEmpty() ? '%s' : 'WHERE %s';
 
-        return sprintf($template, $this->sql);
+        return sprintf($template, $this->fragment->sql());
     }
 
     /**
@@ -69,6 +60,6 @@ final readonly class Every implements SqlClause
      */
     public function parameters(): array
     {
-        return $this->parameters;
+        return $this->fragment->parameters();
     }
 }

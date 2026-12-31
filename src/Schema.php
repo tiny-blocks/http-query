@@ -21,7 +21,7 @@ use TinyBlocks\HttpQuery\Internal\Cursor\CursorKeys;
 use TinyBlocks\HttpQuery\Internal\EchoedSort;
 use TinyBlocks\HttpQuery\Internal\FilterShape;
 use TinyBlocks\HttpQuery\Internal\PageSizes;
-use TinyBlocks\HttpQuery\Internal\ParameterName;
+use TinyBlocks\HttpQuery\Internal\PreservedNames;
 use TinyBlocks\HttpQuery\Internal\SortableFields;
 use TinyBlocks\HttpQuery\Internal\TieBreaker;
 
@@ -43,11 +43,11 @@ final readonly class Schema
         private AllowedFilters $allowed,
         private Sort $byDefault,
         private PageSizes $pageSizes,
-        private array $preserved,
         private CursorKeys $cursorKeys,
         private EchoedSort $echoedSort,
         private TieBreaker $tieBreaker,
         private FilterShape $filterShape,
+        private PreservedNames $preservedNames,
         private SortableFields $sortableFields
     ) {
     }
@@ -79,11 +79,11 @@ final readonly class Schema
             allowed: AllowedFilters::createFromEmpty(),
             byDefault: Sort::fromExpression(expression: ''),
             pageSizes: PageSizes::upTo(maximum: 100),
-            preserved: [],
             cursorKeys: CursorKeys::createFromEmpty(),
             echoedSort: EchoedSort::SUBMITTED,
             tieBreaker: TieBreaker::none(),
             filterShape: FilterShape::CONJUNCTION,
+            preservedNames: PreservedNames::from(),
             sortableFields: SortableFields::from(fields: [], maximum: 10)
         );
     }
@@ -211,10 +211,7 @@ final readonly class Schema
      */
     public function preserving(array $parameters): Schema
     {
-        return clone($this, ['preserved' => array_flip(array_map(
-            static fn(string $name): string => ParameterName::from(value: $name)->value,
-            $parameters
-        ))]);
+        return clone($this, ['preservedNames' => PreservedNames::from(...$parameters)]);
     }
 
     /**
@@ -269,11 +266,7 @@ final readonly class Schema
      */
     public function preservedFor(array $parameters): PreservedParameters
     {
-        try {
-            return PreservedParameters::from(parameters: array_intersect_key($parameters, $this->preserved));
-        } catch (PreservedParameterIsInvalid $failure) {
-            throw $failure->causedByRequest();
-        }
+        return $this->preservedNames->presentIn(parameters: $parameters);
     }
 
     /**
@@ -325,7 +318,6 @@ final readonly class Schema
      */
     public function comparisonsFor(Filter $filter, string $expression): array
     {
-        /** @var list<Comparison> $comparisons */
         $comparisons = $this->filterShape->leavesOf(filter: $filter, expression: $expression);
 
         return array_map(

@@ -31,9 +31,6 @@ use TinyBlocks\Mapper\Exceptions\UnmappableSource;
  */
 final readonly class Page
 {
-    /**
-     * @param Collection<TValue> $items
-     */
     private function __construct(
         private Sort $sort,
         private Collection $items,
@@ -74,7 +71,6 @@ final readonly class Page
         $pageCount = $count->pageCount(limit: $limit);
         $pageNumber = PageNumber::fromOffset(limit: $limit, offset: Offset::from(value: $pagination->offset()));
 
-        /** @var Collection<TElement> $collection */
         $collection = Collection::createFrom(elements: iterator_to_array($items, false));
 
         return new Page(
@@ -174,7 +170,6 @@ final readonly class Page
      */
     public function metadata(): array
     {
-        /** @var array<string, mixed> $metadata */
         $metadata = $this->extraMetadata->after(pagination: [
             'total'        => $this->total->value(),
             'per_page'     => $this->paging->limit(),

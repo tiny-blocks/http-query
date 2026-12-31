@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace TinyBlocks\HttpQuery;
 
 use TinyBlocks\HttpQuery\Exceptions\PreservedParameterIsInvalid;
-use TinyBlocks\HttpQuery\Internal\ParameterName;
+use TinyBlocks\HttpQuery\Internal\PreservedQuery;
 
 /**
  * Query parameters outside filter, sort, and page that every navigation URI preserves.
@@ -31,18 +31,7 @@ final readonly class PreservedParameters
      */
     public static function from(array $parameters): PreservedParameters
     {
-        foreach ($parameters as $name => $value) {
-            $parameterName = ParameterName::from(value: (string)$name);
-            $leaves = [$value];
-
-            array_walk_recursive($leaves, static function (mixed $leaf) use ($parameterName): void {
-                if (!is_string($leaf)) {
-                    throw PreservedParameterIsInvalid::fromValue(name: $parameterName->value);
-                }
-            });
-        }
-
-        return new PreservedParameters(query: http_build_query($parameters, '', '&', PHP_QUERY_RFC3986));
+        return new PreservedParameters(query: PreservedQuery::from(parameters: $parameters)->toString());
     }
 
     /**

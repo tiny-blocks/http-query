@@ -25,9 +25,6 @@ use TinyBlocks\Mapper\Exceptions\UnmappableSource;
  */
 final readonly class FeedPage
 {
-    /**
-     * @param Collection<TValue> $items
-     */
     private function __construct(private Collection $items, private PageSize $limit, private Token $cursor)
     {
     }
@@ -44,7 +41,6 @@ final readonly class FeedPage
      */
     public static function from(iterable $items, Limit $limit, Token $cursor): FeedPage
     {
-        /** @var Collection<TElement> $rows */
         $rows = Collection::createFrom(elements: iterator_to_array($items, false));
 
         return new FeedPage(items: $rows, limit: PageSize::from(value: $limit->toInteger()), cursor: $cursor);
@@ -59,7 +55,6 @@ final readonly class FeedPage
      */
     public function map(Closure $transformation): FeedPage
     {
-        /** @var Collection<TNew> $items */
         $items = $this->items->map(transformations: $transformation);
 
         return new FeedPage(items: $items, limit: $this->limit, cursor: $this->cursor);

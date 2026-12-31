@@ -222,6 +222,18 @@ final class TokenTest extends TestCase
         $token->keyedBy(fields: ['created_at', 'id']);
     }
 
+    public function testKeyedByWhenCountMismatchesAndAKeyIsNotEncodableThenThrowsCursorIsInvalid(): void
+    {
+        /** @Given a token backed by a single key value, which has no form in JSON */
+        $token = Token::fromKeys(keys: [NAN]);
+
+        /** @Then an exception indicating the cursor token is invalid is raised */
+        $this->expectException(CursorIsInvalid::class);
+
+        /** @When keying the values by two field names */
+        $token->keyedBy(fields: ['created_at', 'id']);
+    }
+
     #[DataProvider('forgedPayloads')]
     public function testToArrayWhenPayloadIsForgedThenThrowsCursorIsInvalid(string $payload): void
     {

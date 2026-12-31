@@ -10,6 +10,7 @@ use TinyBlocks\Collection\Collection;
 use TinyBlocks\Http\Exceptions\LinkUriIsInvalid;
 use TinyBlocks\Http\Exceptions\ResponseBodyIsNotEncodable;
 use TinyBlocks\Http\LinkRelation;
+use TinyBlocks\HttpQuery\Exceptions\CursorIsInvalid;
 use TinyBlocks\HttpQuery\Exceptions\CursorIsNotEncodable;
 use TinyBlocks\HttpQuery\Filter;
 use TinyBlocks\HttpQuery\Internal\ExtraMetadata;
@@ -27,9 +28,6 @@ use TinyBlocks\Mapper\Exceptions\UnmappableSource;
  */
 final readonly class Page
 {
-    /**
-     * @param Collection<TValue> $items
-     */
     private function __construct(
         private Sort $sort,
         private Collection $items,
@@ -68,7 +66,6 @@ final readonly class Page
     ): Page {
         $window = Window::from(items: $items, limit: $pagination->limit());
 
-        /** @var TElement $last */
         $last = $window->items()->last();
 
         return new Page(
@@ -91,7 +88,6 @@ final readonly class Page
      */
     public function map(Closure $transformation): Page
     {
-        /** @var Collection<TNew> $items */
         $items = $this->items->map(transformations: $transformation);
 
         return new Page(
@@ -132,6 +128,7 @@ final readonly class Page
      *
      * @param Sort $sort The effective sort the ordering key values belong to.
      * @return Page<TValue> A copy carrying the bound next cursor, preserving the items and the page size.
+     * @throws CursorIsInvalid If the next cursor is already bound to another sort.
      */
     public function boundTo(Sort $sort): Page
     {
@@ -167,7 +164,6 @@ final readonly class Page
      */
     public function metadata(): array
     {
-        /** @var array<string, mixed> $metadata */
         $metadata = $this->extraMetadata->after(pagination: [
             'per_page' => $this->pagination->limit(),
             'has_next' => $this->hasNext()

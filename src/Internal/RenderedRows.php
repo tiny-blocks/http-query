@@ -6,23 +6,12 @@ namespace TinyBlocks\HttpQuery\Internal;
 
 use TinyBlocks\Collection\Collection;
 
-/**
- * @template TValue
- */
 final readonly class RenderedRows
 {
-    /**
-     * @param Collection<TValue> $items
-     */
     private function __construct(private Collection $items)
     {
     }
 
-    /**
-     * @template TElement
-     * @param Collection<TElement> $items
-     * @return RenderedRows<TElement>
-     */
     public static function from(Collection $items): RenderedRows
     {
         return new RenderedRows(items: $items);

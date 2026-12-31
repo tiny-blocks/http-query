@@ -15,9 +15,6 @@ use TinyBlocks\Http\LinkRelation;
  */
 final readonly class Navigation
 {
-    /**
-     * @param Collection<NavigationTarget> $targets
-     */
     private function __construct(private Collection $targets)
     {
     }
@@ -29,7 +26,6 @@ final readonly class Navigation
      */
     public static function empty(): Navigation
     {
-        /** @var Collection<NavigationTarget> $targets */
         $targets = Collection::createFromEmpty();
 
         return new Navigation(targets: $targets);
