@@ -12,9 +12,6 @@ use TinyBlocks\Time\DateTimeText;
  */
 final readonly class FilterColumn
 {
-    /**
-     * @param Closure(string): (string|int) $normalizer
-     */
     private function __construct(private string $column, private string $binding, private Closure $normalizer)
     {
     }

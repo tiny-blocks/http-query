@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace TinyBlocks\HttpQuery;
 
+use TinyBlocks\HttpQuery\Exceptions\CursorIsNotEncodable;
+
 /**
  * Pagination request that knows its page size and how to serialize itself into a query string.
  *
@@ -24,6 +26,7 @@ interface Pagination
      * Returns the pagination as a JSON:API query string fragment.
      *
      * @return string The query string fragment carrying the pagination.
+     * @throws CursorIsNotEncodable If a key of the cursor cannot be written as a single JSON value.
      */
     public function toQueryString(): string;
 }

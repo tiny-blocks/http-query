@@ -10,6 +10,7 @@ use TinyBlocks\Http\LinkRelation;
 use TinyBlocks\HttpQuery\Cursor\Page;
 use TinyBlocks\HttpQuery\Cursor\Pagination;
 use TinyBlocks\HttpQuery\Cursor\Token;
+use TinyBlocks\HttpQuery\Exceptions\CursorIsInvalid;
 use TinyBlocks\HttpQuery\Filter;
 use TinyBlocks\HttpQuery\Group;
 use TinyBlocks\HttpQuery\NavigationTarget;
@@ -189,6 +190,24 @@ final class PageTest extends TestCase
 
         /** @Then the pagination entry stands, and the supplied value never shadows it */
         self::assertSame(['per_page' => 2, 'has_next' => false], $counted->metadata());
+    }
+
+    public function testBoundToWhenAlreadyBoundToAnotherSortThenCursorIsInvalid(): void
+    {
+        /** @Given a cursor page whose next cursor is bound to a sort */
+        $page = Page::from(
+            sort: $this->sort,
+            items: [10, 20],
+            filter: $this->filter,
+            keysOf: static fn(int $element): array => [$element],
+            pagination: Pagination::from(cursor: Token::none(), perPage: 1)
+        )->boundTo(sort: Sort::fromExpression(expression: 'id'));
+
+        /** @Then an exception indicating that the cursor belongs to another sort should be thrown */
+        $this->expectException(CursorIsInvalid::class);
+
+        /** @When binding it to another sort */
+        $page->boundTo(sort: Sort::fromExpression(expression: '-id'));
     }
 
     #[DataProvider('namesOfDigits')]

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyBlocks\HttpQuery\Internal\Rsql;
 
+use TinyBlocks\HttpQuery\Filter;
 use TinyBlocks\HttpQuery\Group;
 
 final readonly class RenderedGroup
@@ -20,11 +21,10 @@ final readonly class RenderedGroup
     public function toString(): string
     {
         $operator = $this->group->operator();
-        $children = [];
-
-        foreach ($this->group->filters() as $filter) {
-            $children[] = Expression::from(filter: $filter)->nestedWithin(parent: $operator);
-        }
+        $children = array_map(
+            static fn(Filter $filter): string => Expression::from(filter: $filter)->nestedWithin(parent: $operator),
+            $this->group->filters()
+        );
 
         return implode($operator->value, array_diff($children, ['']));
     }

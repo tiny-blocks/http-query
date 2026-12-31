@@ -23,9 +23,6 @@ use TinyBlocks\HttpQuery\Internal\WebLink;
  */
 final readonly class Links
 {
-    /**
-     * @param Collection<WebLink> $links
-     */
     private function __construct(private WebLink $self, private Collection $links)
     {
     }
@@ -61,7 +58,6 @@ final readonly class Links
         );
         $current = new WebLink(uri: $uri->at(pagination: $self), relation: LinkRelation::SELF);
 
-        /** @var Collection<WebLink> $links */
         $links = $navigation->targets()->map(
             transformations: static fn(NavigationTarget $target): WebLink => new WebLink(
                 uri: $uri->at(pagination: $target->target()),

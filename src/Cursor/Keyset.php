@@ -20,7 +20,7 @@ use TinyBlocks\HttpQuery\Sort;
  * <p>It exposes the seek inputs the consumer needs before fetching (the incoming cursor key values
  * keyed by sort field and the page size), and it builds the result page once the items are
  * fetched. The seek is ordered by the effective sort, while the submitted sort is the one preserved
- * in every rendered URI. It is produced only by {@see Criteria::keyset()}.</p>
+ * in every rendered URI. {@see Criteria::keyset()} creates it from a request.</p>
  */
 final readonly class Keyset
 {

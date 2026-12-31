@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace TinyBlocks\HttpQuery\Clause;
 
+use TinyBlocks\HttpQuery\Exceptions\FilterColumnNotMapped;
+use TinyBlocks\HttpQuery\Internal\Clause\Ordering;
 use TinyBlocks\HttpQuery\Order;
 
 /**
@@ -21,20 +23,11 @@ final readonly class SortClause implements SqlClause
      * @param list<Order> $orders The orders to render.
      * @param FilterColumns $columns The column each ordered field maps to.
      * @return SortClause The comma-separated ordering, each column paired with its direction.
+     * @throws FilterColumnNotMapped If an ordered field has no column.
      */
     public static function from(array $orders, FilterColumns $columns): SortClause
     {
-        $template = '%s %s';
-        $parts = array_map(
-            static fn(Order $order): string => sprintf(
-                $template,
-                $columns->for(field: $order->field())->column(),
-                $order->direction()->sqlKeyword()
-            ),
-            $orders
-        );
-
-        return new SortClause(sql: implode(', ', $parts));
+        return new SortClause(sql: Ordering::from($columns, ...$orders)->toString());
     }
 
     /**

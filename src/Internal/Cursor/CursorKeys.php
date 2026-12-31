@@ -34,7 +34,7 @@ final readonly class CursorKeys
         foreach ($fields as $field) {
             $kind = ($this->kinds[$field] ?? null);
 
-            if (!is_null($kind) && !CursorValue::from(value: $keys[$field])->fits(kind: $kind)) {
+            if ($kind instanceof ValueKind && !CursorValue::from(value: $keys[$field])->fits(kind: $kind)) {
                 throw CursorIsInvalid::kindMismatch(kind: $kind, field: $field, token: $cursor->toString());
             }
         }

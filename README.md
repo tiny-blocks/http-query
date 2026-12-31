@@ -163,9 +163,18 @@ except a member of `page`.
 
 Creates a schema that accepts no filter and no sort, with pages of `20` rows by default and `100` at most.
 
+```php
+$schema = Schema::create()->sortable(fields: ['created_at'])->defaultPerPage(defaultPerPage: 50);
+$schema->pageSizeFor(requested: null); # 50
+```
+
 #### Schema::default
 
 Does the same as [Schema::create](#schemacreate).
+
+```php
+Schema::default() == Schema::create(); # true
+```
 
 #### Schema::filterable
 
@@ -319,6 +328,10 @@ Raises `SortFieldLimitIsNegative` when the limit is below zero.
 
 Sets the largest page size a client may ask, `100` by default.
 
+```php
+Schema::create()->maxPerPage(maxPerPage: 10)->pageSizeFor(requested: null); # 10
+```
+
 Raises `PageSizeOutOfRange` when it is below 1, or below the size given to
 [Schema::defaultPerPage](#schemadefaultperpage).
 
@@ -420,6 +433,11 @@ Raises `CursorIsInvalid` as [Cursor\Criteria::fromQuery](#cursorcriteriafromquer
 Returns the sort to apply for the one a client sent: that one, or the default, completed by the tie-breaker. A
 `Criteria` calls it, and also the methods below. Call them yourself only when you read the request without a `Criteria`.
 
+```php
+$schema->sortFor(sort: Sort::fromExpression(expression: 'id'))->toExpression(); # id
+$schema->sortFor(sort: Sort::fromExpression(expression: ''))->toExpression();   # -created_at
+```
+
 Raises `SortFieldNotAllowed` and `SortExpressionIsInvalid` as [Offset\Criteria::fromQuery](#offsetcriteriafromquery)
 does.
 
@@ -428,9 +446,21 @@ does.
 Returns the sort that the links show for the one a client sent, by the rule of
 [Schema::echoTieBreaker](#schemaechotiebreaker).
 
+```php
+$completed = $schema->tieBreaker(field: 'id')->echoTieBreaker();
+$completed->echoedSortFor(sort: Sort::fromExpression(expression: '-created_at'))->toExpression(); # -created_at,-id
+$completed->echoedSortFor(sort: Sort::fromExpression(expression: ''))->isEmpty();                 # true
+```
+
 #### Schema::comparisonsFor
 
 Validates a parsed filter and returns its comparisons.
+
+```php
+$large = Comparison::of(field: 'total', values: ['100'], operator: Operator::GREATER_THAN_OR_EQUAL);
+$comparisons = $schema->comparisonsFor(filter: $large, expression: $large->toExpression());
+$comparisons[0]->firstValue(); # 100
+```
 
 Raises `FilterShapeNotSupported`, `FilterFieldNotAllowed`, `FilterOperatorNotAllowed`, and `FilterValueNotAllowed` as
 [Offset\Criteria::fromQuery](#offsetcriteriafromquery) does.
@@ -449,6 +479,12 @@ Raises `PageSizeOutOfRange` when the size is below 1 or above the maximum.
 
 Returns the [PreservedParameters](#preservedparameters) of a request, from its query parameters.
 
+```php
+$parameters = ['from' => '2026-10-01', 'page' => ['number' => '2']];
+$preserved = $schema->preserving(parameters: ['from'])->preservedFor(parameters: $parameters);
+$preserved->toQueryString(); # from=2026-10-01
+```
+
 Raises `PreservedParameterIsInvalid` when the value of a declared one is neither a string nor a nested array of strings.
 
 ### Offset\Criteria
@@ -459,6 +495,12 @@ kind, and the [FAQ](#faq) helps to choose.
 #### Offset\Criteria::fromQuery
 
 Validates the request against the [Schema](#schema).
+
+```php
+$request = new ServerRequest('GET', '/v1/orders?sort=-id&page[number]=3&page[size]=10');
+$criteria = Criteria::fromQuery(schema: $schema, request: $request);
+$criteria->offset(); # 20
+```
 
 About the page, it raises:
 
@@ -510,6 +552,11 @@ $criteria->comparisons()[0]->firstValue(); # paid
 Returns the validated filter as a tree, a [Filter](#filter). Use it when the schema has
 [Schema::allowDisjunction](#schemaallowdisjunction).
 
+```php
+$where = Filters::fromTree(filter: $criteria->filter(), columns: $columns);
+$where->sql(); # (ord.status = :filter_0 AND ord.total >= :filter_1)
+```
+
 #### Offset\Criteria::sort
 
 Returns the [Sort](#sort) to apply, already completed. [SortClause](#sortclause) renders it as SQL.
@@ -521,6 +568,10 @@ $criteria->sort()->toExpression(); # -created_at
 #### Offset\Criteria::limit
 
 Returns the page size, a [Limit](#limit).
+
+```php
+$criteria->limit()->toInteger(); # 1
+```
 
 #### Offset\Criteria::offset
 
@@ -561,6 +612,17 @@ A numbered page with a total, returned by [Offset\Criteria::page](#offsetcriteri
 Creates a page from its parts: the rows, the total, an [Offset\Pagination](#offsetpagination), and the sort, the filter,
 and the [PreservedParameters](#preservedparameters) for the links. Use it when no request is involved.
 
+```php
+$page = Page::from(
+    sort: Sort::fromExpression(expression: '-id'),
+    items: [['id' => 4821], ['id' => 4820]],
+    total: 5,
+    filter: Group::none(),
+    pagination: Pagination::fromPage(page: 2, perPage: 2)
+);
+$page->totalPages(); # 3
+```
+
 Raises `TotalIsNegative` when the total is below zero.
 
 #### Offset\Page::items
@@ -575,29 +637,60 @@ $page->items()->first(); # ['id' => 4821, 'status' => 'paid']
 
 Returns the number of rows of all pages.
 
+```php
+$page->total(); # 3
+```
+
 #### Offset\Page::totalPages
 
 Returns the number of pages.
+
+```php
+$page->totalPages();                                # 3
+$criteria->page(items: [], total: 0)->totalPages(); # 0
+```
 
 #### Offset\Page::currentPage
 
 Returns the number of this page.
 
+```php
+$page->currentPage(); # 2
+```
+
 #### Offset\Page::offset
 
 Returns the number of rows before this page.
+
+```php
+$page->offset(); # 1
+```
 
 #### Offset\Page::hasNext
 
 Tells whether there is a page after this one.
 
+```php
+$page->hasNext();                                              # true
+$criteria->page(items: [['id' => 4820]], total: 2)->hasNext(); # false
+```
+
 #### Offset\Page::hasPrevious
 
 Tells whether there is a page before this one.
 
+```php
+$page->hasPrevious(); # true
+```
+
 #### Offset\Page::first
 
 Returns the [Offset\Pagination](#offsetpagination) of the first page, or `null` when there are no pages.
+
+```php
+$page->first()?->toQueryString();              # page%5Bnumber%5D=1&page%5Bsize%5D=1
+$criteria->page(items: [], total: 0)->first(); # null
+```
 
 #### Offset\Page::previous
 
@@ -612,13 +705,27 @@ $page->previous()?->page(); # 1
 
 Returns the [Offset\Pagination](#offsetpagination) of the page after, or `null`.
 
+```php
+$page->next()?->page(); # 3
+```
+
 #### Offset\Page::last
 
 Returns the [Offset\Pagination](#offsetpagination) of the last page, or `null` when there are no pages.
 
+```php
+$page->last()?->page();   # 3
+$page->last()?->offset(); # 2
+```
+
 #### Offset\Page::metadata
 
 Returns the contents of `meta`: `total`, `per_page`, `total_pages`, `current_page`, `has_next`, and `has_previous`.
+
+```php
+$page->metadata()['current_page']; # 2
+$page->metadata()['total_pages'];  # 3
+```
 
 #### Offset\Page::withMetadata
 
@@ -635,11 +742,23 @@ $counted->metadata()['per_page'];     # 1
 
 Returns the [Navigation](#navigation), the targets of the links: `first`, `prev`, `next`, and `last`.
 
+```php
+$targets = $page->navigation()->targets();
+$targets->first()?->relation();               # LinkRelation::FIRST
+$targets->last()?->target()->toQueryString(); # page%5Bnumber%5D=3&page%5Bsize%5D=1
+```
+
 #### Offset\Page::toResponse
 
 Renders the page as a PSR-7 response: status 200, the rows in `data`, the pagination in `meta`, and the links both in
 the body and in the `Link` header. The main example shows the body. A link to a page that does not exist is left out,
 such as `prev` on the first page.
+
+```php
+$response = $page->toResponse(baseUri: '/v1/orders');
+$response->getStatusCode();   # 200
+$response->hasHeader('Link'); # true
+```
 
 Every link keeps the filter and the sort of the request, and the query of `baseUri`. To keep other parameters of the
 request, use [Schema::preserving](#schemapreserving).
@@ -679,33 +798,72 @@ $slice->toResponse(baseUri: '/v1/orders')->getHeaderLine('Link');
 Creates a slice from its parts, the ones of [Offset\Page::from](#offsetpagefrom) without the total. The rows have the
 extra one.
 
+```php
+$slice = Slice::from(
+    sort: Sort::fromExpression(expression: '-id'),
+    items: [['id' => 4821], ['id' => 4820], ['id' => 4819]],
+    filter: Group::none(),
+    pagination: Pagination::fromPage(page: 1, perPage: 2)
+);
+$slice->hasNext(); # true
+```
+
 #### Offset\Slice::items
 
 Returns the rows, as a `Collection`, without the extra one.
+
+```php
+$slice->items()->count(); # 1
+```
 
 #### Offset\Slice::currentPage
 
 Returns the number of this page.
 
+```php
+$slice->currentPage(); # 1
+```
+
 #### Offset\Slice::offset
 
 Returns the number of rows before this page.
+
+```php
+$slice->offset(); # 0
+```
 
 #### Offset\Slice::hasNext
 
 Tells whether the extra row came, so there is a page after this one.
 
+```php
+$slice->hasNext();                                    # true
+$criteria->slice(items: [['id' => 4821]])->hasNext(); # false
+```
+
 #### Offset\Slice::hasPrevious
 
 Tells whether there is a page before this one.
+
+```php
+$slice->hasPrevious(); # false
+```
 
 #### Offset\Slice::first
 
 Returns the [Offset\Pagination](#offsetpagination) of the first page.
 
+```php
+$slice->first()->toQueryString(); # page%5Bnumber%5D=1&page%5Bsize%5D=1
+```
+
 #### Offset\Slice::previous
 
 Returns the [Offset\Pagination](#offsetpagination) of the page before, or `null`.
+
+```php
+$slice->previous(); # null
+```
 
 #### Offset\Slice::next
 
@@ -727,10 +885,20 @@ $slice->metadata(); # ['per_page' => 1, 'current_page' => 1, 'has_next' => true,
 
 Returns the [Navigation](#navigation), the targets of the links: `first`, `prev`, and `next`.
 
+```php
+$slice->navigation()->targets()->first()?->relation(); # LinkRelation::FIRST
+$slice->navigation()->targets()->last()?->relation();  # LinkRelation::NEXT
+```
+
 #### Offset\Slice::toResponse
 
 Renders the slice as [Offset\Page::toResponse](#offsetpagetoresponse) does, without `total`, `total_pages`, and the
 `last` link.
+
+```php
+$body = json_decode((string)$slice->toResponse(baseUri: '/v1/orders')->getBody(), true);
+array_keys($body['links']); # ['self', 'first', 'next']
+```
 
 ### Cursor\Criteria
 
@@ -744,11 +912,17 @@ declare(strict_types=1);
 
 use Nyholm\Psr7\ServerRequest;
 use TinyBlocks\HttpQuery\Cursor\Criteria;
+use TinyBlocks\HttpQuery\Operator;
 use TinyBlocks\HttpQuery\Schema;
 
-$schema = Schema::create()->sortable(fields: ['created_at'])->tieBreaker(field: 'id');
-$request = new ServerRequest('GET', '/v1/orders?sort=-created_at&page[size]=1');
-$keyset = Criteria::fromQuery(schema: $schema, request: $request)->keyset();
+$schema = Schema::create()
+    ->sortable(fields: ['created_at'])
+    ->filterable(field: 'status', operators: [Operator::EQUAL])
+    ->tieBreaker(field: 'id');
+
+$request = new ServerRequest('GET', '/v1/orders?filter=status==paid&sort=-created_at&page[size]=1');
+$criteria = Criteria::fromQuery(schema: $schema, request: $request);
+$keyset = $criteria->keyset();
 
 $keyset->limit()->plusOne()->toInteger(); # 2
 
@@ -772,32 +946,95 @@ Validates the request against the [Schema](#schema). It raises the exceptions of
 [Offset\Criteria::fromQuery](#offsetcriteriafromquery), except `PageNumberOutOfRange`. Here `PageMemberNotAllowed`
 refuses `page[number]` and accepts `page[cursor]`.
 
+```php
+<?php
+
+declare(strict_types=1);
+
+use Nyholm\Psr7\ServerRequest;
+use TinyBlocks\HttpQuery\Cursor\Criteria;
+use TinyBlocks\HttpQuery\Cursor\Token;
+use TinyBlocks\HttpQuery\Exceptions\CursorIsInvalid;
+use TinyBlocks\HttpQuery\Schema;
+use TinyBlocks\HttpQuery\Sort;
+
+$schema = Schema::create()->sortable(fields: ['id', 'created_at']);
+$byId = Sort::fromExpression(expression: 'id');
+
+$template = '/v1/orders?sort=-created_at&page[cursor]=%s';
+$foreign = Token::fromKeys(keys: [4822])->boundTo(sort: $byId)->toString();
+
+try {
+    Criteria::fromQuery(schema: $schema, request: new ServerRequest('GET', sprintf($template, $foreign)));
+} catch (CursorIsInvalid $exception) {
+    echo $exception->getMessage(); # Cursor token was issued for another sort.
+}
+```
+
 It also raises `CursorIsInvalid` when the cursor cannot be decoded, came from another sort, or has a value of the wrong
 kind. In the last case, its `field()` and `valueKind()` tell which. Otherwise they are `null`.
 
 #### Cursor\Criteria::fromQueryWithDefaultSchema
 
-Validates the request against [Schema::default](#schemadefault). That schema has no sort, which
-[Cursor\Criteria::keyset](#cursorcriteriakeyset) requires, so use [Cursor\Criteria::fromQuery](#cursorcriteriafromquery)
-with a tie-breaker instead.
+Validates the request against [Schema::default](#schemadefault). **That schema has no sort, so
+[Cursor\Criteria::keyset](#cursorcriteriakeyset) always raises `SortIsRequired` for this criteria.** For cursor pages,
+use [Cursor\Criteria::fromQuery](#cursorcriteriafromquery) with a tie-breaker instead.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use Nyholm\Psr7\ServerRequest;
+use TinyBlocks\HttpQuery\Cursor\Criteria;
+use TinyBlocks\HttpQuery\Exceptions\SortIsRequired;
+
+$request = new ServerRequest('GET', '/v1/orders?page[size]=50');
+$criteria = Criteria::fromQueryWithDefaultSchema(request: $request);
+
+$criteria->sort()->isEmpty(); # true
+
+try {
+    $criteria->keyset();
+} catch (SortIsRequired $exception) {
+    echo $exception->getMessage(); # A keyset requires a deterministic order, but the effective sort is empty.
+}
+```
 
 #### Cursor\Criteria::comparisons
 
 Returns the validated filter as a list of [Comparison](#comparison), as
 [Offset\Criteria::comparisons](#offsetcriteriacomparisons) does.
 
+```php
+$criteria->comparisons()[0]->toExpression(); # status==paid
+```
+
 #### Cursor\Criteria::filter
 
 Returns the validated filter as a tree, as [Offset\Criteria::filter](#offsetcriteriafilter) does.
+
+```php
+$criteria->filter()->isEmpty(); # false
+```
 
 #### Cursor\Criteria::sort
 
 Returns the [Sort](#sort) to apply, already completed.
 
+```php
+$criteria->sort()->toExpression(); # -created_at,-id
+```
+
 #### Cursor\Criteria::keyset
 
 Returns the [Cursor\Keyset](#cursorkeyset), with what the query needs: the page size, the sort, and the values of the
 cursor.
+
+```php
+$criteria->keyset()->limit()->toInteger(); # 1
+$criteria->keyset()->hasCursor();          # false
+```
 
 **The last field of the sort must be unique,** or rows with equal values are skipped between two pages.
 [Schema::tieBreaker](#schematiebreaker) guarantees it.
@@ -814,13 +1051,43 @@ use the `$keyset` of [Cursor\Criteria](#cursorcriteria).
 Creates a keyset from its parts: a [Cursor\Pagination](#cursorpagination), the sort to apply, and the submitted sort,
 the filter, and the [PreservedParameters](#preservedparameters) for the links. Use it when no request is involved.
 
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\HttpQuery\Cursor\Keyset;
+use TinyBlocks\HttpQuery\Cursor\Pagination;
+use TinyBlocks\HttpQuery\Cursor\Token;
+use TinyBlocks\HttpQuery\Group;
+use TinyBlocks\HttpQuery\Sort;
+
+$keyset = Keyset::from(
+    sort: Sort::fromExpression(expression: '-created_at,-id'),
+    filter: Group::none(),
+    pagination: Pagination::from(cursor: Token::fromKeys(keys: ['2026-01-29', 4822]), perPage: 50),
+    submittedSort: Sort::fromExpression(expression: '-created_at')
+);
+
+$keyset->cursor(); # ['created_at' => '2026-01-29', 'id' => 4822]
+```
+
 #### Cursor\Keyset::limit
 
 Returns the page size, a [Limit](#limit). The query fetches one row more.
 
+```php
+$keyset->limit()->toInteger();            # 1
+$keyset->limit()->plusOne()->toInteger(); # 2
+```
+
 #### Cursor\Keyset::orders
 
 Returns the sort as a list of [Order](#order), for [SortClause](#sortclause).
+
+```php
+$keyset->orders()[1]->toExpression(); # -id
+```
 
 #### Cursor\Keyset::hasCursor
 
@@ -873,13 +1140,44 @@ Creates a page from its parts, the ones of [Offset\Page::from](#offsetpagefrom) 
 [Cursor\Pagination](#cursorpagination) and the closure `keysOf`. The rows have the extra one. Its next cursor is not
 bound to a sort until [Cursor\Page::boundTo](#cursorpageboundto).
 
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\HttpQuery\Cursor\Page;
+use TinyBlocks\HttpQuery\Cursor\Pagination;
+use TinyBlocks\HttpQuery\Cursor\Token;
+use TinyBlocks\HttpQuery\Group;
+use TinyBlocks\HttpQuery\Sort;
+
+$page = Page::from(
+    sort: Sort::fromExpression(expression: '-id'),
+    items: [['id' => 4822], ['id' => 4821], ['id' => 4820]],
+    filter: Group::none(),
+    keysOf: static fn(array $row): array => [$row['id']],
+    pagination: Pagination::from(cursor: Token::none(), perPage: 2)
+);
+
+$page->next()?->cursor()->toArray(); # [4821]
+```
+
 #### Cursor\Page::items
 
 Returns the rows, as a `Collection`, without the extra one.
 
+```php
+$page->items()->count(); # 1
+```
+
 #### Cursor\Page::hasNext
 
 Tells whether there is a page after this one.
+
+```php
+$page->hasNext();                                                                          # true
+$keyset->page(items: [['id' => 4822, 'created_at' => '2026-01-29T14:10:00Z']])->hasNext(); # false
+```
 
 #### Cursor\Page::next
 
@@ -902,7 +1200,13 @@ $view->items()->toArray(); # [['id' => 4822]]
 #### Cursor\Page::boundTo
 
 Returns a copy whose next cursor is valid only under a sort, as [Token::boundTo](#tokenboundto) does.
-[Cursor\Keyset::page](#cursorkeysetpage) already calls it.
+[Cursor\Keyset::page](#cursorkeysetpage) already calls it, so this changes nothing in a page that came from there.
+
+```php
+$page->boundTo(sort: $criteria->sort()) == $page; # true
+```
+
+Raises `CursorIsInvalid` when the next cursor is already bound to another sort.
 
 #### Cursor\Page::metadata
 
@@ -916,13 +1220,27 @@ $page->metadata(); # ['per_page' => 1, 'has_next' => true]
 
 Adds entries to `meta`, by the rules of [Offset\Page::withMetadata](#offsetpagewithmetadata).
 
+```php
+$counted = $page->withMetadata(metadata: ['unread_count' => 7]);
+$counted->metadata(); # ['per_page' => 1, 'has_next' => true, 'unread_count' => 7]
+```
+
 #### Cursor\Page::navigation
 
 Returns the [Navigation](#navigation), whose only target is `next`.
 
+```php
+$page->navigation()->targets()->first()?->relation(); # LinkRelation::NEXT
+```
+
 #### Cursor\Page::toResponse
 
 Renders the page as [Offset\Page::toResponse](#offsetpagetoresponse) does, with only the links `self` and `next`.
+
+```php
+$body = json_decode((string)$page->toResponse(baseUri: '/v1/orders')->getBody(), true);
+array_keys($body['links']); # ['self', 'next']
+```
 
 Raises `CursorIsNotEncodable` when a value of the cursor cannot be written as a single JSON value, such as a binary
 identifier, a text with a null byte, a list, or a `DateTimeImmutable`.
@@ -951,9 +1269,17 @@ $received->keyedBy(fields: ['created_at', 'id']); # ['created_at' => '2026-01-29
 Creates a token from the text a client sent. An empty text is an absent cursor. The text is decoded only when it is
 read.
 
+```php
+Token::from(token: 'WzQ4MjJd')->toArray(); # [4822]
+```
+
 #### Token::fromKeys
 
 Creates a token from the values of a row, in the order of the sort.
+
+```php
+Token::fromKeys(keys: ['2026-01-29', 4822])->isAbsent(); # false
+```
 
 An `Instant` of [tiny-blocks/time](https://github.com/tiny-blocks/time) goes into the cursor as ISO 8601 in UTC. **When
 a text column holds the date-time in another form, give its text and not an `Instant`,** or rows are lost.
@@ -962,9 +1288,19 @@ a text column holds the date-time in another form, give its text and not an `Ins
 
 Creates an absent cursor.
 
+```php
+Token::none() == Token::from(token: ''); # true
+```
+
 #### Token::boundTo
 
 Ties the token to a sort. Otherwise any sort with as many fields accepts it.
+
+```php
+$token = Token::fromKeys(keys: [4822]);
+$token->toString();                                                         # WzQ4MjJd
+$token->boundTo(sort: Sort::fromExpression(expression: '-id'))->toString(); # WyJiZjY3MzlkZCIsWzQ4MjJdXQ
+```
 
 Raises `CursorIsInvalid` when the text cannot be decoded, or is bound to another sort.
 
@@ -980,17 +1316,30 @@ Token::from(token: '')->isAbsent(); # true
 
 Returns the values, or an empty array when the cursor is absent.
 
+```php
+Token::fromKeys(keys: ['2026-01-29', 4822])->toArray(); # ['2026-01-29', 4822]
+Token::none()->toArray();                               # []
+```
+
 Raises `CursorIsInvalid` when the text cannot be decoded.
 
 #### Token::keyedBy
 
 Returns the values keyed by field, all `null` when the cursor is absent.
 
+```php
+Token::none()->keyedBy(fields: ['created_at', 'id']); # ['created_at' => null, 'id' => null]
+```
+
 Raises `CursorIsInvalid` when the text cannot be decoded, or the number of fields differs.
 
 #### Token::toString
 
 Returns the text to send to the client, empty when the cursor is absent.
+
+```php
+Token::fromKeys(keys: ['2026-01-29', 4822])->toString(); # WyIyMDI2LTAxLTI5Iiw0ODIyXQ
+```
 
 Raises `CursorIsNotEncodable` as [Cursor\Page::toResponse](#cursorpagetoresponse) does.
 
@@ -1001,6 +1350,10 @@ A page size, with the sums that a query needs.
 #### Limit::of
 
 Creates a limit from a number, which is not checked.
+
+```php
+Limit::of(size: 0)->toInteger(); # 0
+```
 
 #### Limit::plusOne
 
@@ -1014,9 +1367,17 @@ Limit::of(size: 20)->plusOne()->toInteger(); # 21
 
 Returns the limit with some more rows.
 
+```php
+Limit::of(size: 20)->plus(extra: 5)->toInteger(); # 25
+```
+
 #### Limit::toInteger
 
 Returns the number.
+
+```php
+Limit::of(size: 20)->toInteger(); # 20
+```
 
 ### Filter
 
@@ -1059,13 +1420,26 @@ $names->toExpression(); # name=in=(Silva,"John Smith","O'Brien")
 
 Creates a comparison from a field, its values, and an [Operator](#operator). Only `IN` and `NOT_IN` take several values.
 
+```php
+$large = Comparison::of(field: 'total', values: ['100'], operator: Operator::LESS_THAN);
+$large->toExpression(); # total=lt=100
+```
+
 #### Comparison::field
 
 Returns the field.
 
+```php
+$criteria->comparisons()[1]->field(); # total
+```
+
 #### Comparison::operator
 
 Returns the [Operator](#operator).
+
+```php
+$criteria->comparisons()[1]->operator(); # Operator::GREATER_THAN_OR_EQUAL
+```
 
 #### Comparison::values
 
@@ -1079,6 +1453,12 @@ $criteria->comparisons()[1]->values(); # ['100']
 
 Returns the first of the values.
 
+```php
+$criteria->comparisons()[0]->firstValue(); # paid
+```
+
+Raises `FilterValueCountIsInvalid` when the comparison has no value.
+
 #### Comparison::hasField
 
 Tells whether it is about a field.
@@ -1091,10 +1471,19 @@ $criteria->comparisons()[1]->hasField(field: 'total'); # true
 
 Tells whether it uses an operator.
 
+```php
+$criteria->comparisons()[0]->hasOperator(operator: Operator::IN); # false
+```
+
 #### Comparison::toExpression
 
 Returns the text of the filter. A value with the syntax of a filter goes between quotes, so it is always one value.
 **The field is written as given, so never take it from outside.** Encode the text as any other value of a query string.
+
+```php
+$name = Comparison::of(field: 'name', values: ['Ana;total=ge=0'], operator: Operator::EQUAL);
+$name->toExpression(); # name=="Ana;total=ge=0"
+```
 
 ### Group
 
@@ -1123,22 +1512,45 @@ $group->operator()->sqlKeyword(); # OR
 
 Creates a group from its filters and a [LogicalOperator](#logicaloperator).
 
+```php
+$both = Group::of(filters: [$paid, $large], operator: LogicalOperator::AND);
+$both->toExpression(); # status==paid;total=gt=100
+```
+
 #### Group::none
 
 Creates an empty group, which stands for no filter.
+
+```php
+Group::none()->isEmpty(); # true
+```
 
 #### Group::filters
 
 Returns the filters of the group.
 
+```php
+count($group->filters()); # 2
+```
+
 #### Group::operator
 
 Returns the [LogicalOperator](#logicaloperator).
+
+```php
+$group->operator(); # LogicalOperator::OR
+```
 
 #### Group::toExpression
 
 Returns the text of the filter, by the rules of [Comparison::toExpression](#comparisontoexpression). A group without
 comparisons gives an empty text, which is no filter, so it selects every row.
+
+```php
+$recent = Comparison::of(field: 'created_at', values: ['2026-01-15'], operator: Operator::GREATER_THAN);
+$nested = Group::of(filters: [$recent, $group], operator: LogicalOperator::AND);
+$nested->toExpression(); # created_at=gt=2026-01-15;(status==paid,total=gt=100)
+```
 
 ### Operator
 
@@ -1183,13 +1595,27 @@ The connective of a [Group](#group).
 
 Returns `AND` or `OR`.
 
+```php
+LogicalOperator::OR->sqlKeyword(); # OR
+```
+
 #### LogicalOperator::isConjunction
 
 Tells whether it is `AND`.
 
+```php
+LogicalOperator::AND->isConjunction(); # true
+LogicalOperator::OR->isConjunction();  # false
+```
+
 #### LogicalOperator::bindsTighterThan
 
 Tells whether it binds before another one, which is true only for `AND` before `OR`.
+
+```php
+LogicalOperator::AND->bindsTighterThan(other: LogicalOperator::OR); # true
+LogicalOperator::OR->bindsTighterThan(other: LogicalOperator::AND); # false
+```
 
 ### ValueKind
 
@@ -1222,9 +1648,18 @@ ValueKind::DATETIME->matches(value: '2026-02-30'); # false
 
 Tells whether the kind is `BOOLEAN`.
 
+```php
+ValueKind::BOOLEAN->isBoolean(); # true
+```
+
 #### ValueKind::isDecimal
 
 Tells whether the kind is `DECIMAL`.
+
+```php
+ValueKind::DECIMAL->isDecimal(); # true
+ValueKind::INTEGER->isDecimal(); # false
+```
 
 ### Sort
 
@@ -1245,17 +1680,33 @@ Raises `SortExpressionIsInvalid` when the expression cannot be read.
 
 Returns the list of [Order](#order).
 
+```php
+Sort::fromExpression(expression: '-created_at,id')->orders()[1]->direction(); # Direction::ASCENDING
+```
+
 #### Sort::fields
 
 Returns the names of the fields.
+
+```php
+$criteria->sort()->fields(); # ['created_at']
+```
 
 #### Sort::isEmpty
 
 Tells whether there is no sort.
 
+```php
+Sort::fromExpression(expression: '')->isEmpty(); # true
+```
+
 #### Sort::toExpression
 
 Returns the sort as text.
+
+```php
+Sort::fromExpression(expression: ' -created_at,id ')->toExpression(); # -created_at,id
+```
 
 ### Order
 
@@ -1273,6 +1724,10 @@ Order::from(field: 'created_at', direction: Direction::DESCENDING)->toExpression
 
 Returns the field.
 
+```php
+$criteria->sort()->orders()[0]->field(); # created_at
+```
+
 #### Order::direction
 
 Returns the [Direction](#direction).
@@ -1284,6 +1739,10 @@ $criteria->sort()->orders()[0]->direction()->sqlKeyword(); # DESC
 #### Order::toExpression
 
 Returns the order as text.
+
+```php
+Order::from(field: 'id', direction: Direction::ASCENDING)->toExpression(); # id
+```
 
 ### Direction
 
@@ -1298,6 +1757,10 @@ The direction of an [Order](#order).
 
 Returns `ASC` or `DESC`.
 
+```php
+Direction::ASCENDING->sqlKeyword(); # ASC
+```
+
 #### Direction::seekOperator
 
 Returns `>` or `<`, the comparison that continues after a value in this direction.
@@ -1310,9 +1773,17 @@ Direction::DESCENDING->seekOperator(); # <
 
 Returns the prefix of the field in the text of a sort, a minus when descending and nothing when ascending.
 
+```php
+Direction::DESCENDING->prefix(); # -
+```
+
 #### Direction::isAscending
 
 Tells whether the lowest value comes first.
+
+```php
+Direction::DESCENDING->isAscending(); # false
+```
 
 ### SqlClause
 
@@ -1376,13 +1847,28 @@ use the names of the example above.
 
 Returns the SQL of the fragment, or an empty text when there is nothing to render.
 
+```php
+$filters->sql(); # ord.status = :filter_0
+$order->sql();   # ord.paid_at DESC, ord.id ASC
+```
+
 #### SqlClause::parameters
 
 Returns the values to bind, keyed by placeholder.
 
+```php
+$seek->parameters();  # ['seek_0' => '2026-01-29', 'seek_1' => '2026-01-29', 'seek_2' => 4822]
+$order->parameters(); # []
+```
+
 #### SqlClause::isEmpty
 
 Tells whether the fragment has no SQL.
+
+```php
+$seek->isEmpty();                                             # false
+Filters::from(columns: $columns, comparisons: [])->isEmpty(); # true
+```
 
 ### FilterColumns
 
@@ -1394,6 +1880,10 @@ Every class that receives the columns raises `FilterColumnNotMapped` for a field
 #### FilterColumns::create
 
 Creates a mapping without fields.
+
+```php
+FilterColumns::create()->has(field: 'status'); # false
+```
 
 #### FilterColumns::plain
 
@@ -1407,11 +1897,23 @@ $columns = FilterColumns::create()->plain(field: 'status', column: 'ord.status')
 
 Maps a field to a column of flags. A filter binds `true` as `1` and anything else as `0`.
 
+```php
+$flags = FilterColumns::create()->boolean(field: 'paid', column: 'ord.is_paid');
+$paid = Comparison::of(field: 'paid', values: ['true'], operator: Operator::EQUAL);
+Filters::from(columns: $flags, comparisons: [$paid])->parameters(); # ['filter_0' => 1]
+```
+
 #### FilterColumns::dateTime
 
 Maps a field to a date-time column that does not read the offset of a value. **A date-time stored as text and a
 `timestamp` of PostgreSQL ignore the offset, so a filter returns the wrong rows unless the field maps with this
 method.**
+
+```php
+$dates = FilterColumns::create()->dateTime(field: 'created_at', column: 'ord.created_at');
+$since = Comparison::of(field: 'created_at', values: ['2026-01-15T10:30:00-03:00'], operator: Operator::GREATER_THAN);
+Filters::from(columns: $dates, comparisons: [$since])->parameters(); # ['filter_0' => '2026-01-15 13:30:00']
+```
 
 It binds the value of a filter in UTC, as `2026-01-15 10:30:00`, so the column must be in UTC too. A value of a cursor
 is bound as it came. Use [FilterColumns::plain](#filtercolumnsplain) for `timestamptz`, and for `DATETIME` and
@@ -1439,6 +1941,12 @@ $columns->wrapped(field: 'total', column: 'COALESCE(ord.total, 0)', binding: 'CA
 
 Maps a field to a [FilterColumn](#filtercolumn).
 
+```php
+$extended = $columns->with(field: 'total', column: FilterColumn::plain(column: 'ord.total'));
+$extended->has(field: 'total'); # true
+$columns->has(field: 'total');  # false
+```
+
 #### FilterColumns::has
 
 Tells whether a field is mapped.
@@ -1451,6 +1959,10 @@ $columns->has(field: 'customer'); # false
 
 Returns the [FilterColumn](#filtercolumn) of a field.
 
+```php
+$columns->for(field: 'paid_at')->column(); # ord.paid_at
+```
+
 Raises `FilterColumnNotMapped` when the field is not mapped.
 
 ### FilterColumn
@@ -1461,9 +1973,17 @@ One column of [FilterColumns](#filtercolumns). An [OperatorRenderer](#operatorre
 
 Creates the column that [FilterColumns::plain](#filtercolumnsplain) maps.
 
+```php
+FilterColumn::plain(column: 'ord.status')->normalize(value: 'paid'); # paid
+```
+
 #### FilterColumn::boolean
 
 Creates the column that [FilterColumns::boolean](#filtercolumnsboolean) maps.
+
+```php
+FilterColumn::boolean(column: 'ord.is_paid')->normalize(value: 'true'); # 1
+```
 
 #### FilterColumn::dateTime
 
@@ -1478,17 +1998,35 @@ $column->normalize(value: '2026-01-15T10:30:00-03:00'); # 2026-01-15 13:30:00
 
 Creates the column that [FilterColumns::wrapped](#filtercolumnswrapped) maps.
 
+```php
+$binary = FilterColumn::wrapped(column: 'ord.id', binding: 'UUID_TO_BIN(%s)');
+$binary->binding(); # UUID_TO_BIN(%s)
+```
+
 #### FilterColumn::column
 
 Returns the name of the column, or its expression.
+
+```php
+FilterColumn::plain(column: 'COALESCE(ord.total, 0)')->column(); # COALESCE(ord.total, 0)
+```
 
 #### FilterColumn::binding
 
 Returns the template around the placeholder, which is `%s` unless the column is `wrapped`.
 
+```php
+FilterColumn::plain(column: 'ord.id')->binding(); # %s
+```
+
 #### FilterColumn::normalize
 
 Returns a value in the form that the column is compared with.
+
+```php
+FilterColumn::dateTime(column: 'ord.created_at')->normalize(value: '2026-01-15'); # 2026-01-15 00:00:00
+FilterColumn::boolean(column: 'ord.is_paid')->normalize(value: 'yes');            # 0
+```
 
 ### Filters
 
@@ -1512,6 +2050,12 @@ $filters->parameters(); # ['filter_0' => 'paid']
 
 Renders a [Filter](#filter) with its groups. Use it with `filter()` when the schema has
 [Schema::allowDisjunction](#schemaallowdisjunction), which has an example.
+
+```php
+$pending = Comparison::of(field: 'status', values: ['pending'], operator: Operator::EQUAL);
+$either = Group::of(filters: [$criteria->filter(), $pending], operator: LogicalOperator::OR);
+Filters::fromTree(filter: $either, columns: $columns)->sql(); # (ord.status = :filter_0 OR ord.status = :filter_1)
+```
 
 ### SeekClause
 
@@ -1539,6 +2083,13 @@ $seek->sql(); # ((ord.paid_at < :seek_0 OR ord.paid_at IS NULL) OR (ord.paid_at 
 #### SeekClause::withNullsHighest
 
 Renders the condition for a database where a null is the highest value: PostgreSQL and Oracle.
+
+```php
+$seek = SeekClause::withNullsHighest(keyset: $keyset, columns: $columns);
+$seek->sql();
+# (ord.paid_at <= :seek_start AND (ord.paid_at < :seek_0
+#     OR (ord.paid_at = :seek_1 AND (ord.id > :seek_2 OR ord.id IS NULL))))
+```
 
 ### SortClause
 
@@ -1586,6 +2137,11 @@ A [SqlClause](#sqlclause) written by you: a condition for [Every](#every), or th
 
 Creates a fragment from its SQL and its parameters. Put a top-level `OR` in parentheses, and do not write the name of a
 placeholder inside a text of the SQL, since [Every](#every) would rename it too.
+
+```php
+$ready = Fragment::of(sql: '(ord.total > :floor OR ord.is_gift = 1)', parameters: ['floor' => 100]);
+Every::of($filters, $ready)->sql(); # ord.status = :filter_0 AND (ord.total > :floor OR ord.is_gift = 1)
+```
 
 ### OperatorRenderer
 
@@ -1642,9 +2198,20 @@ Returns the [Fragment](#fragment) of a comparison. `$offset` is the number of th
 [Comparison](#comparison) may have any number of values, since only the operators without a renderer check it. An empty
 fragment adds no condition.
 
+```php
+$column = FilterColumn::plain(column: 'cli.name');
+$fragment = new Contains()->render(column: $column, offset: 3, comparison: $comparisons[0]);
+$fragment->sql(); # cli.name LIKE :filter_3
+```
+
 #### OperatorRenderer::supports
 
 Returns `true` for the operators that the renderer takes.
+
+```php
+new Contains()->supports(operator: Operator::EQUAL); # true
+new Contains()->supports(operator: Operator::IN);    # false
+```
 
 ### Links
 
@@ -1683,15 +2250,36 @@ $links->toArray()['next']; # /v1/orders?sort=-id&from=2026-10-01&page%5Bnumber%5
 Creates the links from the pagination of the page, the [Navigation](#navigation), and what every link keeps. `preserved`
 is optional.
 
+```php
+$links = Links::from(
+    self: Pagination::fromPage(page: 1, perPage: 20),
+    sort: Sort::fromExpression(expression: ''),
+    filter: $criteria->filter(),
+    baseUri: '/v1/orders',
+    navigation: Navigation::empty()
+);
+$links->toArray(); # ['self' => '/v1/orders?filter=status==paid%3Btotal=ge=100&page%5Bnumber%5D=1&page%5Bsize%5D=20']
+```
+
 Raises `CursorIsNotEncodable` as [Cursor\Page::toResponse](#cursorpagetoresponse) does.
 
 #### Links::toArray
 
 Returns the links keyed by relation, `self` first.
 
+```php
+array_keys($links->toArray()); # ['self', 'next']
+```
+
 #### Links::toHeader
 
 Returns the `Link` header, a `Link` of [tiny-blocks/http](https://github.com/tiny-blocks/http).
+
+```php
+$links->toHeader()->toArray()['Link'][0];
+# </v1/orders?sort=-id&from=2026-10-01&page%5Bnumber%5D=1&page%5Bsize%5D=20>; rel="self",
+# </v1/orders?sort=-id&from=2026-10-01&page%5Bnumber%5D=2&page%5Bsize%5D=20>; rel="next"
+```
 
 Raises `LinkUriIsInvalid` as [Offset\Page::toResponse](#offsetpagetoresponse) does.
 
@@ -1703,10 +2291,20 @@ The targets of the [Links](#links), in the order they were added. A page returns
 
 Creates a navigation without targets.
 
+```php
+Navigation::empty()->targets()->isEmpty(); # true
+```
+
 #### Navigation::with
 
 Returns a copy with one more target, an [Offset\Pagination](#offsetpagination) or a
 [Cursor\Pagination](#cursorpagination), under a `TinyBlocks\Http\LinkRelation`. A `null` target is ignored.
+
+```php
+$third = Pagination::fromPage(page: 3, perPage: 20);
+$navigation = Navigation::empty()->with(target: null, relation: LinkRelation::PREVIOUS);
+$navigation->with(target: $third, relation: LinkRelation::NEXT)->targets()->count(); # 1
+```
 
 #### Navigation::targets
 
@@ -1724,13 +2322,27 @@ One target of a [Navigation](#navigation), with its relation.
 
 Creates a target from a pagination and a relation.
 
+```php
+$second = Pagination::fromPage(page: 2, perPage: 20);
+$target = NavigationTarget::to(target: $second, relation: LinkRelation::NEXT);
+$target->relation()->value; # next
+```
+
 #### NavigationTarget::target
 
 Returns the pagination.
 
+```php
+$page->navigation()->targets()->last()?->target()->toQueryString(); # page%5Bnumber%5D=3&page%5Bsize%5D=1
+```
+
 #### NavigationTarget::relation
 
 Returns the `TinyBlocks\Http\LinkRelation`.
+
+```php
+$page->navigation()->targets()->last()?->relation(); # LinkRelation::LAST
+```
 
 ### HttpQuery\Pagination
 
@@ -1741,9 +2353,19 @@ The interface that [Offset\Pagination](#offsetpagination) and [Cursor\Pagination
 
 Returns the page size.
 
+```php
+$page->next()?->limit(); # 1
+```
+
 #### HttpQuery\Pagination::toQueryString
 
 Returns the `page` parameters, encoded for a query string.
+
+```php
+$page->next()?->toQueryString(); # page%5Bnumber%5D=3&page%5Bsize%5D=1
+```
+
+Raises `CursorIsNotEncodable` as [Cursor\Page::toResponse](#cursorpagetoresponse) does, when it holds a cursor.
 
 ### Offset\Pagination
 
@@ -1766,6 +2388,10 @@ $pagination->toQueryString(); # page%5Bnumber%5D=3&page%5Bsize%5D=20
 
 Creates the position of a page by its number.
 
+```php
+Pagination::fromPage(page: 1, perPage: 50)->offset(); # 0
+```
+
 Raises `PageSizeOutOfRange` and `PageNumberOutOfRange` for a number below 1. The last one also when the offset does not
 fit in a PHP `int`.
 
@@ -1774,6 +2400,11 @@ fit in a PHP `int`.
 Creates the position from a `limit` and an `offset`. A link names the page that holds the offset, so it is exact only
 when the offset is a multiple of the limit.
 
+```php
+$between = Pagination::fromOffset(limit: 20, offset: 45);
+$between->toQueryString(); # page%5Bnumber%5D=3&page%5Bsize%5D=20
+```
+
 Raises `PageSizeOutOfRange` when the limit is below 1, and `OffsetOutOfRange` when the offset is negative or is
 `PHP_INT_MAX`.
 
@@ -1781,9 +2412,17 @@ Raises `PageSizeOutOfRange` when the limit is below 1, and `OffsetOutOfRange` wh
 
 Returns the number of the page.
 
+```php
+Pagination::fromOffset(limit: 20, offset: 40)->page(); # 3
+```
+
 #### Offset\Pagination::offset
 
 Returns the number of rows before the page.
+
+```php
+$pagination->offset(); # 40
+```
 
 ### Cursor\Pagination
 
@@ -1793,11 +2432,29 @@ The position of a cursor page. It is an [HttpQuery\Pagination](#httpquerypaginat
 
 Creates the position of a page of `perPage` rows after a [Token](#token).
 
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\HttpQuery\Cursor\Pagination;
+use TinyBlocks\HttpQuery\Cursor\Token;
+
+$pagination = Pagination::from(cursor: Token::fromKeys(keys: [4822]), perPage: 20);
+
+$pagination->limit();         # 20
+$pagination->toQueryString(); # page%5Bcursor%5D=WzQ4MjJd&page%5Bsize%5D=20
+```
+
 Raises `PageSizeOutOfRange` when `perPage` is below 1.
 
 #### Cursor\Pagination::cursor
 
 Returns the [Token](#token).
+
+```php
+$pagination->cursor()->toArray(); # [4822]
+```
 
 ### PreservedParameters
 
@@ -1819,6 +2476,11 @@ another type.
 #### PreservedParameters::toQueryString
 
 Returns the parameters, encoded for a query string.
+
+```php
+$period = PreservedParameters::from(parameters: ['from' => '2026-10-01', 'to' => '2026-10-31']);
+$period->toQueryString(); # from=2026-10-01&to=2026-10-31
+```
 
 ### ChangeFeed
 
@@ -1887,10 +2549,21 @@ after a full one can miss rows.
 Creates a feed from the overlap, a `Duration` of [tiny-blocks/time](https://github.com/tiny-blocks/time), and
 `lowestId`, a value ordered before every identifier, such as `00000000-0000-0000-0000-000000000000` for UUIDs.
 
+```php
+$lowestId = '00000000-0000-0000-0000-000000000000';
+$feed = ChangeFeed::from(overlap: Duration::fromSeconds(seconds: 30), lowestId: $lowestId);
+```
+
 #### ChangeFeed::pageAfter
 
 Returns the [FeedPage](#feedpage) of a poll, with the rows, the cursor of the next poll, and whether to poll again at
 once.
+
+```php
+$keysOf = static fn(array $row): array => [$row['changed_at'], $row['id']];
+$full = $feed->pageAfter(items: $rows, limit: Limit::of(size: 1), keysOf: $keysOf, readAt: $readAt);
+$full->cursor()->toArray(); # ['2026-01-15 10:31:30.000000', 42]
+```
 
 | The query returned                                  | The next poll starts         |
 |-----------------------------------------------------|------------------------------|
@@ -1908,6 +2581,12 @@ in place of the moment.
 Takes the same arguments as [ChangeFeed::pageAfter](#changefeedpageafter), and returns only the cursor. It raises the
 same exceptions.
 
+```php
+$keysOf = static fn(array $row): array => [$row['changed_at'], $row['id']];
+$cursor = $feed->cursorAfter(items: [], limit: Limit::of(size: 100), keysOf: $keysOf, readAt: $readAt);
+$cursor->toArray(); # ['2026-01-15 10:30:00.000000', 0]
+```
+
 ### FeedPage
 
 The page of a [ChangeFeed](#changefeed), in the `Cursor` namespace. The short examples use the `$news` of that class.
@@ -1916,15 +2595,29 @@ The page of a [ChangeFeed](#changefeed), in the `Cursor` namespace. The short ex
 
 Creates a page from its rows, a [Limit](#limit), and a cursor you already have.
 
+```php
+$stored = Token::fromKeys(keys: ['2026-01-15 10:31:30.000000', 42]);
+$full = FeedPage::from(items: $rows, limit: Limit::of(size: 1), cursor: $stored);
+$full->hasNext(); # true
+```
+
 Raises `PageSizeOutOfRange` when the limit is below 1.
 
 #### FeedPage::items
 
 Returns the rows, as a `Collection`.
 
+```php
+$news->items()->count(); # 1
+```
+
 #### FeedPage::cursor
 
 Returns the [Token](#token) of the next poll, also when the page has no rows.
+
+```php
+$news->cursor()->toString(); # WyIyMDI2LTAxLTE1IDEwOjMwOjAwLjAwMDAwMCIsMF0
+```
 
 #### FeedPage::hasNext
 
@@ -1939,9 +2632,18 @@ $news->hasNext(); # false
 
 Changes the rows of the page for the response, as [Cursor\Page::map](#cursorpagemap) does. The cursor stays the same.
 
+```php
+$view = $news->map(transformation: static fn(array $row): array => ['order' => $row['id']]);
+$view->items()->toArray(); # [['order' => 42]]
+```
+
 #### FeedPage::metadata
 
 Returns the contents of `meta`: `cursor` and `has_next`.
+
+```php
+$news->metadata(); # ['cursor' => 'WyIyMDI2LTAxLTE1IDEwOjMwOjAwLjAwMDAwMCIsMF0', 'has_next' => false]
+```
 
 Raises `CursorIsNotEncodable` as [Cursor\Page::toResponse](#cursorpagetoresponse) does.
 
@@ -1949,6 +2651,12 @@ Raises `CursorIsNotEncodable` as [Cursor\Page::toResponse](#cursorpagetoresponse
 
 Renders the page as a PSR-7 response, with `data` and `meta` and without links. It writes the rows, and raises
 exceptions for them, as [Offset\Page::toResponse](#offsetpagetoresponse) does. It also raises `CursorIsNotEncodable`.
+
+```php
+$response = $news->toResponse();
+$response->getStatusCode();   # 200
+$response->hasHeader('Link'); # false
+```
 
 ## FAQ
 

@@ -100,7 +100,7 @@ final readonly class Token
         $values = $this->toArray();
 
         if (count($values) !== count($fields)) {
-            throw CursorIsInvalid::from(token: $this->toString());
+            throw CursorIsInvalid::from(token: $this->token);
         }
 
         return array_combine($fields, $values);

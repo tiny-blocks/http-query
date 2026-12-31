@@ -69,7 +69,6 @@ final readonly class ChangeFeed
         $size = PageSize::from(value: $limit->toInteger());
         $upToTheLimit = Collection::createLazyFrom(elements: $items)->slice(offset: 0, length: $size->value());
 
-        /** @var list<TElement> $rows */
         $rows = iterator_to_array($upToTheLimit, false);
 
         return FeedPage::from(
@@ -116,12 +115,8 @@ final readonly class ChangeFeed
             return $page->toPosition(keysOf: $keysOf)->toToken();
         }
 
-        $overlapStart = OverlapStart::from(moment: $readAt->minus(duration: $this->overlap), lowestId: $this->lowestId);
-
-        if ($page->isEmpty()) {
-            return $overlapStart->toPosition()->toToken();
-        }
-
-        return $overlapStart->orEarlier(position: $page->toPosition(keysOf: $keysOf))->toToken();
+        return OverlapStart::from(moment: $readAt->minus(duration: $this->overlap), lowestId: $this->lowestId)
+            ->positionAfter(page: $page, keysOf: $keysOf)
+            ->toToken();
     }
 }

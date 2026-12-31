@@ -34,11 +34,9 @@ final readonly class FilterColumns
      */
     public function for(string $field): FilterColumn
     {
-        if (!array_key_exists($field, $this->columns)) {
-            throw FilterColumnNotMapped::from(field: $field);
-        }
+        $column = ($this->columns[$field] ?? null);
 
-        return $this->columns[$field];
+        return $column instanceof FilterColumn ? $column : throw FilterColumnNotMapped::from(field: $field);
     }
 
     /**

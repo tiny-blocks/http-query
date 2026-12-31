@@ -16,7 +16,7 @@ use TinyBlocks\HttpQuery\LogicalOperator;
  */
 final readonly class Filters implements SqlClause
 {
-    private function __construct(private string $sql, private array $parameters)
+    private function __construct(private Fragment $fragment)
     {
     }
 
@@ -39,7 +39,7 @@ final readonly class Filters implements SqlClause
             ->fragments(offset: 0, filters: $comparisons)
             ->joinedBy(operator: LogicalOperator::AND);
 
-        return new Filters(sql: $fragment->sql(), parameters: $fragment->parameters());
+        return new Filters(fragment: $fragment);
     }
 
     /**
@@ -60,7 +60,7 @@ final readonly class Filters implements SqlClause
     {
         $fragment = FilterRenderer::from($columns, ...$renderers)->render(filter: $filter, offset: 0);
 
-        return new Filters(sql: $fragment->sql(), parameters: $fragment->parameters());
+        return new Filters(fragment: $fragment);
     }
 
     /**
@@ -70,12 +70,12 @@ final readonly class Filters implements SqlClause
      */
     public function sql(): string
     {
-        return $this->sql;
+        return $this->fragment->sql();
     }
 
     public function isEmpty(): bool
     {
-        return $this->sql === '';
+        return $this->fragment->isEmpty();
     }
 
     /**
@@ -85,6 +85,6 @@ final readonly class Filters implements SqlClause
      */
     public function parameters(): array
     {
-        return $this->parameters;
+        return $this->fragment->parameters();
     }
 }

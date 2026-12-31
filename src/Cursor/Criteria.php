@@ -93,6 +93,10 @@ final readonly class Criteria
      * sortable field, and no default sort. Any incoming filter or sort is then rejected, and the
      * pagination always carries the incoming cursor token and the page size.</p>
      *
+     * <p>Without a sort there is nothing to anchor a page on, so {@see Criteria::keyset()} always raises
+     * <code>SortIsRequired</code> for this criteria. Declare a tie-breaker and use {@see Criteria::fromQuery()} for
+     * an endpoint with cursor pages.</p>
+     *
      * @param ServerRequestInterface $request The incoming PSR-7 server request.
      * @return Criteria The criteria carrying the validated comparisons, the effective sort, and the pagination.
      * @throws FilterExpressionIsInvalid If the filter expression cannot be parsed.

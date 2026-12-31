@@ -6,13 +6,22 @@ namespace TinyBlocks\HttpQuery\Internal\Clause;
 
 use TinyBlocks\Collection\Collection;
 use TinyBlocks\HttpQuery\Clause\Fragment;
+use TinyBlocks\HttpQuery\Clause\SqlClause;
 use TinyBlocks\HttpQuery\LogicalOperator;
 
-/**
- * @extends Collection<Fragment>
- */
 final class Fragments extends Collection
 {
+    public static function fromClauses(SqlClause ...$clauses): Fragments
+    {
+        return Fragments::createFrom(elements: array_map(
+            static fn(SqlClause $clause): Fragment => Fragment::of(
+                sql: $clause->isEmpty() ? '' : $clause->sql(),
+                parameters: $clause->parameters()
+            ),
+            $clauses
+        ));
+    }
+
     public function joinedBy(LogicalOperator $operator): Fragment
     {
         $template = ' %s ';

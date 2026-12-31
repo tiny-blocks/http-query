@@ -22,13 +22,12 @@ final readonly class RenderedComparison
     public function toString(): string
     {
         $template = '"%s"';
-        $arguments = [];
-
-        foreach ($this->comparison->values() as $value) {
-            $arguments[] = $value !== '' && strcspn($value, self::RESERVED) === strlen($value)
+        $arguments = array_map(
+            static fn(string $value): string => $value !== '' && strcspn($value, self::RESERVED) === strlen($value)
                 ? $value
-                : sprintf($template, addcslashes($value, '"\\'));
-        }
+                : sprintf($template, addcslashes($value, '"\\')),
+            $this->comparison->values()
+        );
 
         $operator = $this->comparison->operator();
         $template = $operator->isMultiValued() ? '%s%s(%s)' : '%s%s%s';
