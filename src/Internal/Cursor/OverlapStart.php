@@ -8,8 +8,6 @@ use TinyBlocks\Time\Instant;
 
 final readonly class OverlapStart
 {
-    private const string STORED_FORMAT = 'Y-m-d H:i:s.u';
-
     private function __construct(private Instant $moment, private int|string $lowestId)
     {
     }
@@ -28,7 +26,7 @@ final readonly class OverlapStart
     {
         return ChangePosition::from(
             id: $this->lowestId,
-            changedAt: $this->moment->toDateTimeImmutable()->format(self::STORED_FORMAT)
+            changedAt: $this->moment->toDatabaseText()
         );
     }
 }
