@@ -34,9 +34,9 @@
         "php": "^8.5",
         "psr/http-message": "^2.0",
         "tiny-blocks/collection": "^2.10",
-        "tiny-blocks/http": "^9.0",
+        "tiny-blocks/http": "^10.0",
         "tiny-blocks/mapper": "^3.6",
-        "tiny-blocks/time": "^2.12"
+        "tiny-blocks/time": "^2.13"
     },
     "require-dev": {
         "ergebnis/composer-normalize": "^2.59",

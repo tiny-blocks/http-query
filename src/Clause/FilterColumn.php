@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace TinyBlocks\HttpQuery\Clause;
 
 use Closure;
-use TinyBlocks\HttpQuery\Internal\UtcDateTime;
+use TinyBlocks\Time\DateTimeText;
 
 /**
  * Column a filterable field maps to, with the binding and the normalization it applies to a value.
@@ -85,7 +85,9 @@ final readonly class FilterColumn
         return new FilterColumn(
             column: $column,
             binding: '%s',
-            normalizer: static fn(string $value): string => UtcDateTime::from(value: $value)->toString()
+            normalizer: static fn(string $value): string => (
+                DateTimeText::tryFrom(value: $value)?->toDatabaseText() ?? $value
+            )
         );
     }
 

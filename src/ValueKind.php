@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace TinyBlocks\HttpQuery;
 
 use TinyBlocks\HttpQuery\Internal\DecimalInteger;
-use TinyBlocks\HttpQuery\Internal\Iso8601;
+use TinyBlocks\Time\DateTimeText;
 
 /**
  * Kind a filter value or a cursor value is validated against, backed by its canonical token.
@@ -48,7 +48,7 @@ enum ValueKind: string
             ValueKind::BOOLEAN  => $value === 'true' || $value === 'false',
             ValueKind::DECIMAL  => preg_match('/^-?\d++(?:\.\d++)?$/D', $value) === 1,
             ValueKind::INTEGER  => DecimalInteger::isValid(value: $value),
-            ValueKind::DATETIME => Iso8601::isValid(value: $value)
+            ValueKind::DATETIME => !is_null(DateTimeText::tryFrom(value: $value))
         };
     }
 
